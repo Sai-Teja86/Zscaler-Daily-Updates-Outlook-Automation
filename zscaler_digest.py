@@ -459,7 +459,9 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             items = [a for a in active_by.get(key, []) if a.key not in new_keys]
             if not items:
                 return ""
-            out = '<p style="font-size:12px;font-weight:bold;margin:14px 0 4px;">Still in progress (already reported)</p>'
+            title = ("Advisories of the last 30 days (already reported)" if key == "advisories"
+                     else "Still in progress (already reported)")
+            out = f'<p style="font-size:12px;font-weight:bold;margin:14px 0 4px;">{title}</p>'
             for label, grp in cloud_groups(items, lambda a: a):
                 rows = "".join(
                     f'<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;">{status_badge(a.status)}</td>'

@@ -19,7 +19,9 @@ import zscaler_digest as z
 
 log = logging.getLogger("engine")
 
-LIFECYCLE = ("maintenance", "incidents")
+# posts that carry a status: mailed once while In Progress, once more when finished, then never
+LIFECYCLE = ("maintenance", "incidents", "url_categories", "privacy", "cloud_apps")
+ADVISORY_ACTIVE_DAYS = 30   # advisories have no status on Zscaler Trust: treated as active for this long
 IN_PROGRESS = {"in progress", "monitoring", "investigating"}
 MARK = "sent|"
 
@@ -237,8 +239,10 @@ def build(cust: dict, settings: dict, now: datetime | None = None, ignore_state:
         d.updates.setdefault(it.section, []).append((it, note))
     d.total = len(picked)
 
-    d.active = sorted((it for it, ok in cands if ok and it.section in ("maintenance", "incidents")
-                       and it.status.lower() in IN_PROGRESS),
+    adv_cut = now - timedelta(days=ADVISORY_ACTIVE_DAYS)
+    d.active = sorted((it for it, ok in cands if ok and (
+                          (it.section in LIFECYCLE and it.status.lower() in IN_PROGRESS)
+                          or (it.section == "advisories" and it.published and it.published >= adv_cut))),
                       key=lambda i: i.start or i.published or now)
 
     if cust["modules"].get("cloud_status"):

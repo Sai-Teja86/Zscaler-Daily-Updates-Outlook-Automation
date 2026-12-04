@@ -36,7 +36,7 @@ Preview page lists every post with included/excluded and the reason.
 
 A digest goes out only when something is new for that customer (new post, status change, cloud-status change).
 
-**Maintenance and incidents follow a lifecycle:** mailed once while **In Progress** (also Monitoring / Investigating),
+**Maintenance, incidents, URL categories, privacy and cloud apps follow a lifecycle:** mailed once while **In Progress** (also Monitoring / Investigating),
 mailed once more when they finish (Completed / Resolved / Cancelled), then never again. Upcoming or already-finished
 posts that were never mailed are not sent.
 
