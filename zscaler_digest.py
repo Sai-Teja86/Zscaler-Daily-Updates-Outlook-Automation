@@ -397,6 +397,10 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
            f'<div style="font-size:13px;margin-top:4px;">{html.escape(cust.name)} &nbsp;|&nbsp; Tenant: <b>{html.escape(tlabel)}</b>'
            f' &nbsp;|&nbsp; {date_str}</div></td>{logo_td}</tr></table>')
 
+    active_by: dict[str, list] = {}
+    for a in active:
+        active_by.setdefault(a.section, []).append(a)
+
     # --- navigation tiles (each opens that module on trust.zscaler.com) ---
     tiles = []
     for key in enabled:
@@ -407,8 +411,9 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             tile_colour = colour if not n_imp else "#C62828"
         else:
             cnt = len(updates.get(key, []))
-            label = f"{cnt} new" if cnt else "No updates"
-            tile_colour = colour if cnt else "#9E9E9E"
+            ongoing = len(active_by.get(key, []))
+            label = f"{cnt} new" if cnt else (f"{ongoing} in progress" if ongoing else "No updates")
+            tile_colour = colour if (cnt or ongoing) else "#9E9E9E"
         if web:
             tiles.append(
                 f'<td align="center" bgcolor="{tile_colour}" style="padding:7px 4px;border:2px solid #ffffff;">'
@@ -425,21 +430,22 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     per_row = len(tiles) or 1 if web else 4
     tile_rows = "".join("<tr>" + "".join(tiles[i:i + per_row]) + "</tr>" for i in range(0, len(tiles), per_row))
 
-    # --- active / ongoing summary ---
-    if active:
+    active_html = ""   # in-progress posts are listed inside their own module section
+
+    def ongoing_block(key: str) -> str:
+        new_keys = {it.key for it, _n in updates.get(key, [])}
+        items = [a for a in active_by.get(key, []) if a.key not in new_keys]
+        if not items:
+            return ""
         rows = "".join(
             f'<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;">{status_badge(a.status)}</td>'
             f'<td style="padding:4px 8px;border-bottom:1px solid #eee;"><a href="{html.escape(a.link)}" '
             f'style="color:#1565C0;">{html.escape(a.title)}</a><br>'
             f'<span style="color:#666;font-size:11px;">{fmt_dt(a.start, tz)}'
             f'{" &rarr; " + fmt_dt(a.end, tz) if a.end else ""}</span></td></tr>'
-            for a in active)
-        active_html = (f'<p style="{font}font-size:14px;font-weight:bold;margin:18px 0 6px;">'
-                       f'In progress now for {html.escape(tlabel)}</p>'
-                       f'<table width="100%" cellpadding="0" cellspacing="0" style="{font}font-size:12px;">{rows}</table>')
-    else:
-        active_html = (f'<p style="{font}font-size:12px;color:#666;">No maintenance or incidents in progress '
-                       f'for {html.escape(tlabel)}.</p>')
+            for a in items)
+        return (f'<p style="font-size:12px;font-weight:bold;margin:14px 0 4px;">Still in progress (already reported)</p>'
+                f'<table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;">{rows}</table>')
 
     # --- sections ---
     sec_html = []
@@ -499,6 +505,8 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                         f'<div style="margin-top:8px;font-size:11px;"><a href="{html.escape(it.link)}" style="color:#1565C0;">'
                         f'Open on trust.zscaler.com &raquo;</a></div></td></tr></table>')
                 body = (f'<ol style="font-size:12px;margin:8px 0 4px 18px;padding:0;">{idx}</ol>' + "".join(cards))
+        if key != "cloud_status":
+            body += ongoing_block(key)
         sec_html.append(f'{head}<div style="{font}font-size:13px;padding:4px 2px;">{body}</div>' + ('</div>' if web else ''))
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
