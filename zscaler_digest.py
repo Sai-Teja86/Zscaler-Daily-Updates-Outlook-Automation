@@ -378,7 +378,7 @@ def status_badge(status: str) -> str:
 def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str, list],
                   active: list[Item], cloud: dict | None, enabled: list[str], cfg: dict,
                   tenant_label: str | None = None, show_reasons: bool = False, web: bool = False,
-                  logo_src: str = "", logo_dark: bool = False) -> str:
+                  logo_src: str = "", logo_dark: bool = False, clouds: list[str] | None = None) -> str:
     """web=True: browser view. Tiles scroll to their section and stay pinned while scrolling.
     Outlook cannot do either, so the email (web=False) opens the Zscaler Trust pages instead."""
     tlabel = tenant_label or cust.tenant
@@ -431,21 +431,42 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     tile_rows = "".join("<tr>" + "".join(tiles[i:i + per_row]) + "</tr>" for i in range(0, len(tiles), per_row))
 
     active_html = ""   # in-progress posts are listed inside their own module section
+    cl_order = [c.lower() for c in (clouds or [])]
+
+    def cloud_groups(rows, item_of):
+        """Customers on several clouds: split a module's posts by cloud, so it is clear where each one applies."""
+        if len(cl_order) < 2:
+            return [("", rows)]
+        groups: dict[tuple, list] = {}
+        for r in rows:
+            tags = tuple(c for c in cl_order if c in [x.lower() for x in item_of(r).clouds])
+            groups.setdefault(tags, []).append(r)
+        order = sorted(groups, key=lambda t: (len(t) == 0, len(t) > 1, [cl_order.index(c) for c in t]))
+        return [(" + ".join(t) if 0 < len(t) < len(cl_order) else ("All your clouds" if t else "All clouds"), groups[t]) for t in order]
+
+    def cloud_bar(label: str, n: int) -> str:
+        if not label:
+            return ""
+        return (f'<div style="margin:16px 0 2px;{font}"><span style="background:#37474F;color:#ffffff;font-size:12px;'
+                f'font-weight:bold;padding:3px 10px;">&#9729; {html.escape(label)}</span>'
+                f' <span style="font-size:11px;color:#777;">{n} item{"s" if n != 1 else ""}</span></div>')
 
     def ongoing_block(key: str) -> str:
         new_keys = {it.key for it, _n in updates.get(key, [])}
         items = [a for a in active_by.get(key, []) if a.key not in new_keys]
         if not items:
             return ""
-        rows = "".join(
-            f'<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;">{status_badge(a.status)}</td>'
-            f'<td style="padding:4px 8px;border-bottom:1px solid #eee;"><a href="{html.escape(a.link)}" '
-            f'style="color:#1565C0;">{html.escape(a.title)}</a><br>'
-            f'<span style="color:#666;font-size:11px;">{fmt_dt(a.start, tz)}'
-            f'{" &rarr; " + fmt_dt(a.end, tz) if a.end else ""}</span></td></tr>'
-            for a in items)
-        return (f'<p style="font-size:12px;font-weight:bold;margin:14px 0 4px;">Still in progress (already reported)</p>'
-                f'<table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;">{rows}</table>')
+        out = '<p style="font-size:12px;font-weight:bold;margin:14px 0 4px;">Still in progress (already reported)</p>'
+        for label, grp in cloud_groups(items, lambda a: a):
+            rows = "".join(
+                f'<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;">{status_badge(a.status)}</td>'
+                f'<td style="padding:4px 8px;border-bottom:1px solid #eee;"><a href="{html.escape(a.link)}" '
+                f'style="color:#1565C0;">{html.escape(a.title)}</a><br>'
+                f'<span style="color:#666;font-size:11px;">{fmt_dt(a.start, tz)}'
+                f'{" &rarr; " + fmt_dt(a.end, tz) if a.end else ""}</span></td></tr>'
+                for a in grp)
+            out += cloud_bar(label, len(grp)) + f'<table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;">{rows}</table>'
+        return out
 
     # --- sections ---
     sec_html = []
@@ -479,32 +500,34 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             if not entries:
                 body = '<p style="color:#888;font-style:italic;">No new updates since the last digest.</p>'
             else:
-                idx = "".join(
+                body = ""
+                for glabel, gentries in cloud_groups(entries, lambda e: e[0]):
+                  idx = "".join(
                     f'<li><a href="{html.escape(it.link)}" style="color:#1565C0;">{html.escape(it.title)}</a></li>'
-                    for it, _n in entries)
-                cards = []
-                for it, note in entries:
-                    when = []
-                    if it.start:
-                        when.append(f"<b>Start:</b> {fmt_dt(it.start, tz)}")
-                    if it.end:
-                        when.append(f"<b>End:</b> {fmt_dt(it.end, tz)}")
-                    if it.published:
-                        when.append(f"<b>Posted:</b> {fmt_dt(it.published, tz)}")
-                    cards.append(
-                        f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
-                        f'border-left:4px solid {colour};"><tr><td style="padding:10px 12px;{font}font-size:13px;">'
-                        f'<div style="font-size:14px;font-weight:bold;margin-bottom:4px;">'
-                        f'<a href="{html.escape(it.link)}" style="color:#212121;text-decoration:none;">{html.escape(it.title)}</a></div>'
-                        f'<div style="margin-bottom:6px;">{status_badge(it.status)} '
-                        f'<span style="font-size:11px;color:#C62828;font-weight:bold;">{note}</span></div>'
-                        f'<div style="font-size:11px;color:#555;margin-bottom:8px;">{" &nbsp;|&nbsp; ".join(when)}</div>'
-                        + (f'<div style="font-size:11px;color:#7B1FA2;margin-bottom:6px;">Why you received this: {html.escape(it.reason)}</div>'
-                           if show_reasons and it.reason else '') +
-                        f'<div style="font-size:12px;color:#333;">{clean_body(it.body_html)}</div>'
-                        f'<div style="margin-top:8px;font-size:11px;"><a href="{html.escape(it.link)}" style="color:#1565C0;">'
-                        f'Open on trust.zscaler.com &raquo;</a></div></td></tr></table>')
-                body = (f'<ol style="font-size:12px;margin:8px 0 4px 18px;padding:0;">{idx}</ol>' + "".join(cards))
+                    for it, _n in gentries)
+                  cards = []
+                  for it, note in gentries:
+                      when = []
+                      if it.start:
+                          when.append(f"<b>Start:</b> {fmt_dt(it.start, tz)}")
+                      if it.end:
+                          when.append(f"<b>End:</b> {fmt_dt(it.end, tz)}")
+                      if it.published:
+                          when.append(f"<b>Posted:</b> {fmt_dt(it.published, tz)}")
+                      cards.append(
+                          f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
+                          f'border-left:4px solid {colour};"><tr><td style="padding:10px 12px;{font}font-size:13px;">'
+                          f'<div style="font-size:14px;font-weight:bold;margin-bottom:4px;">'
+                          f'<a href="{html.escape(it.link)}" style="color:#212121;text-decoration:none;">{html.escape(it.title)}</a></div>'
+                          f'<div style="margin-bottom:6px;">{status_badge(it.status)} '
+                          f'<span style="font-size:11px;color:#C62828;font-weight:bold;">{note}</span></div>'
+                          f'<div style="font-size:11px;color:#555;margin-bottom:8px;">{" &nbsp;|&nbsp; ".join(when)}</div>'
+                          + (f'<div style="font-size:11px;color:#7B1FA2;margin-bottom:6px;">Why you received this: {html.escape(it.reason)}</div>'
+                             if show_reasons and it.reason else '') +
+                          f'<div style="font-size:12px;color:#333;">{clean_body(it.body_html)}</div>'
+                          f'<div style="margin-top:8px;font-size:11px;"><a href="{html.escape(it.link)}" style="color:#1565C0;">'
+                          f'Open on trust.zscaler.com &raquo;</a></div></td></tr></table>')
+                  body += cloud_bar(glabel, len(gentries)) + (f'<ol style="font-size:12px;margin:8px 0 4px 18px;padding:0;">{idx}</ol>' + "".join(cards))
         if key != "cloud_status":
             body += ongoing_block(key)
         sec_html.append(f'{head}<div style="{font}font-size:13px;padding:4px 2px;">{body}</div>' + ('</div>' if web else ''))
