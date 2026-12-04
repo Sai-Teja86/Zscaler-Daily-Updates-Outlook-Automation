@@ -378,7 +378,7 @@ def status_badge(status: str) -> str:
 def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str, list],
                   active: list[Item], cloud: dict | None, enabled: list[str], cfg: dict,
                   tenant_label: str | None = None, show_reasons: bool = False, web: bool = False,
-                  logo_src: str = "") -> str:
+                  logo_src: str = "", logo_dark: bool = False) -> str:
     """web=True: browser view. Tiles scroll to their section and stay pinned while scrolling.
     Outlook cannot do either, so the email (web=False) opens the Zscaler Trust pages instead."""
     tlabel = tenant_label or cust.tenant
@@ -386,10 +386,13 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     date_str = now.astimezone(tz).strftime("%A, %d %B %Y")
     total = sum(len(v) for v in updates.values())
 
-    logo_td = (f'<td align="right" valign="top" width="170" style="padding-left:12px;"><span style="display:inline-block;background:#ffffff;'
-               f'padding:4px 8px;"><img src="{html.escape(logo_src, quote=True)}" alt="" style="max-height:48px;max-width:150px;border:0;'
-               f'display:block;"></span></td>') if logo_src else ""
-    hdr = (f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" style="{font}color:#ffffff;">'
+    # a dark logo cannot be read on the blue header, so the header turns light; the logo background is made transparent on upload
+    light = bool(logo_src and logo_dark)
+    hdr_bg, hdr_fg = ("#ffffff", "#0B3D91") if light else ("#0B3D91", "#ffffff")
+    hdr_border = "border-bottom:4px solid #0B3D91;" if light else ""
+    logo_td = (f'<td align="right" valign="middle" width="170" style="padding-left:12px;"><img src="{html.escape(logo_src, quote=True)}" '
+               f'alt="" style="max-height:52px;max-width:160px;border:0;display:block;margin-left:auto;"></td>') if logo_src else ""
+    hdr = (f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="{font}color:{hdr_fg};">'
            f'<div style="font-size:20px;font-weight:bold;">Zscaler Daily Update</div>'
            f'<div style="font-size:13px;margin-top:4px;">{html.escape(cust.name)} &nbsp;|&nbsp; Tenant: <b>{html.escape(tlabel)}</b>'
            f' &nbsp;|&nbsp; {date_str}</div></td>{logo_td}</tr></table>')
@@ -508,7 +511,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 <body style="margin:0;padding:0;background:#f4f6f8;">
 <a name="top" id="top"></a>
 <div style="max-width:760px;margin:16px auto;background:#ffffff;border:1px solid #e0e0e0;">
-<div style="background:#0B3D91;padding:18px 20px;{font}color:#ffffff;">
+<div style="background:{hdr_bg};{hdr_border}padding:18px 20px;{font}color:{hdr_fg};">
   {hdr}
 </div>
 <div style="padding:16px 20px 4px;{font}font-size:13px;color:#333;">
@@ -530,7 +533,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 <body style="margin:0;padding:0;background:#f4f6f8;">
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f6f8"><tr><td align="center" style="padding:16px 8px;">
 <table width="760" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:760px;border:1px solid #e0e0e0;">
-<tr><td bgcolor="#0B3D91" style="padding:18px 20px;{font}color:#ffffff;">
+<tr><td bgcolor="{hdr_bg}" style="{hdr_border}padding:18px 20px;{font}color:{hdr_fg};">
   {hdr}
 </td></tr>
 <tr><td style="padding:16px 20px 4px;{font}font-size:13px;color:#333;">

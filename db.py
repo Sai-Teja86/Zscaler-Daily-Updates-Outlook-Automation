@@ -36,7 +36,7 @@ DEFAULT_SETTINGS = {
     "last_schedule_date": "",          # legacy, unused
     "schedule_interval_min": "10",     # watcher: check the source every N minutes while schedule is on
     "last_check_at": "",
-    "logo_b64": "", "logo_mime": "",   # company logo of the site admin (login page + email, top right)
+    "logo_b64": "", "logo_mime": "", "logo_dark": "",   # company logo of the site admin (login page + email, top right)
 }
 
 SCHEMA = """

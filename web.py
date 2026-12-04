@@ -27,6 +27,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import db
 import engine
+import logoproc
 import matcher as m
 import senders
 import zscaler_digest as z
@@ -42,6 +43,14 @@ async def lifespan(_app):
     db.init()
     msg = db.migrate_legacy()
     log.info("legacy migration: %s", msg)
+    st = db.get_settings()
+    if st.get("logo_b64") and st.get("logo_dark") == "":   # logo uploaded before background removal existed
+        try:
+            png, pmime, dark = logoproc.process(base64.b64decode(st["logo_b64"]))
+            db.set_settings({"logo_b64": base64.b64encode(png).decode(), "logo_mime": pmime, "logo_dark": "1" if dark else "0"})
+        except Exception:  # noqa: BLE001
+            log.exception("logo reprocess failed")
+            db.set_settings({"logo_dark": "0"})
     engine.start_scheduler()
     yield
 
@@ -578,7 +587,7 @@ async def settings_save(request: Request, user: dict = Depends(admin_user)):
         return RedirectResponse("/settings", status_code=303)
     up = form.get("logo")
     if form.get("remove_logo") == "on":
-        vals["logo_b64"] = vals["logo_mime"] = ""
+        vals["logo_b64"] = vals["logo_mime"] = vals["logo_dark"] = ""
     elif up is not None and hasattr(up, "read") and getattr(up, "filename", ""):
         data = await up.read()
         mime = _sniff_image(data)
@@ -587,7 +596,8 @@ async def settings_save(request: Request, user: dict = Depends(admin_user)):
         elif not mime:
             flash(request, "Logo must be a PNG, JPEG, GIF or WebP image.", "err")
         else:
-            vals["logo_b64"], vals["logo_mime"] = base64.b64encode(data).decode(), mime
+            png, pmime, dark = logoproc.process(data)
+            vals["logo_b64"], vals["logo_mime"], vals["logo_dark"] = base64.b64encode(png).decode(), pmime, "1" if dark else "0"
     db.set_settings(vals)
     flash(request, "Settings saved.")
     return RedirectResponse("/settings", status_code=303)

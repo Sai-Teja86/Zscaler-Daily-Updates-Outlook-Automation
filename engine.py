@@ -292,7 +292,8 @@ def render(d: Digest, settings: dict, now: datetime | None = None, show_reasons:
     cfg = {"team_signature": settings.get("team_signature", "")}
     return z.render_digest(shim, now, ZoneInfo(settings.get("display_timezone", "UTC")), d.updates, d.active, d.cloud,
                            enabled, cfg, tenant_label=", ".join(cust["clouds"]), show_reasons=show_reasons, web=web,
-                           logo_src=(f"data:{settings['logo_mime']};base64,{settings['logo_b64']}" if web else "cid:zslogo") if logo_of(settings) else "")
+                           logo_src=(f"data:{settings['logo_mime']};base64,{settings['logo_b64']}" if web else "cid:zslogo") if logo_of(settings) else "",
+                           logo_dark=settings.get("logo_dark") == "1")
 
 
 def subject_of(d: Digest, settings: dict, now: datetime | None = None) -> str:
