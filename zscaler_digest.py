@@ -551,20 +551,20 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 
     web_css = ""
     if web and multi:
-        names = ["All clouds"] + list(clouds)
+        names = list(clouds)
         radios, labels, bars, bodies, rules = [], [], [], [], []
         for i, nm in enumerate(names):
-            if i == 0:
-                tr, sc = view(updates, active, cloud, cl_all, "-c0", 128)
-            else:
-                u, act, cl = only(cl_all[i - 1])
-                tr, sc = view(u, act, cl, [cl_all[i - 1]], f"-c{i}", 128)
+            u, act, cl = only(cl_all[i])
+            tr, sc = view(u, act, cl, [cl_all[i]], f"-c{i}", 128)
             radios.append(f'<input type="radio" name="cl" id="cl{i}" class="clr"{" checked" if i == 0 else ""}>')
             labels.append(f'<label for="cl{i}" class="clb">{html.escape(nm)}</label>')
             bars.append(f'<div class="pane p{i}"><table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">{tr}</table></div>')
             bodies.append(f'<div class="pane p{i}">{sc}</div>')
             rules.append(f"#cl{i}:checked~.bar .p{i},#cl{i}:checked~.content .p{i}{{display:block}}"
-                         f"#cl{i}:checked~.bar label[for=cl{i}]{{background:#0B3D91;color:#ffffff;border-color:#0B3D91}}")
+                         f"#cl{i}:checked~.bar label[for=cl{i}]{{background:#0B3D91;color:#ffffff;border-color:#0B3D91;"
+                         f"box-shadow:0 0 0 2px #FFB300}}")
+            rules += [f'html:has(#sec-{k}-c{i}:target) .p{i} td:has(>a[href="#sec-{k}-c{i}"]){{border-color:#FFB300!important}}'
+                      for k in enabled]
         web_css = (".clr{position:absolute;opacity:0;pointer-events:none}.pane{display:none}"
                    ".clb{display:inline-block;margin:2px 6px 2px 0;padding:4px 12px;border:1px solid #90A4AE;border-radius:14px;"
                    "font:600 12px Segoe UI,Arial,sans-serif;color:#37474F;background:#ffffff;cursor:pointer}"
@@ -578,6 +578,8 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
         tile_rows = ""
     else:
         tile_rows, sec_joined = view(updates, active, cloud, cl_all, "", 84)
+        if web:   # the tile of the module being read stays highlighted (its section is the URL target)
+            web_css = "".join(f'html:has(#sec-{k}:target) td:has(>a[href="#sec-{k}"]){{border-color:#FFB300!important}}' for k in enabled)
         web_mid = (f'<div style="position:sticky;top:0;z-index:10;background:#ffffff;padding:4px 14px;border-bottom:1px solid #e0e0e0;'
                    f'box-shadow:0 2px 6px rgba(0,0,0,.08);"><table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">'
                    f'{tile_rows}</table></div><div style="padding:0 20px 10px;">{sec_joined}</div>')
