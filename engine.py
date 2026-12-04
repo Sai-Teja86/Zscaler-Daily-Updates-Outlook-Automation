@@ -211,7 +211,10 @@ def build(cust: dict, settings: dict, now: datetime | None = None, ignore_state:
             # Maintenance/incident lifecycle: mail once while In Progress, once more when it is over, then never.
             # Marker keys "sent|<key>" hold "sent" or "done". Plain rows (older versions) count as already mailed.
             if ok:
-                marker = seen_map.get(MARK + it.key) or ("sent" if prev is not None else None)
+                marker = seen_map.get(MARK + it.key)
+                if marker is None and prev is not None:   # row from an older version: it recorded every post, mailed or not
+                    pl = prev.lower()
+                    marker = "sent" if pl in IN_PROGRESS else ("done" if pl not in z.ACTIVE_STATUSES else None)
                 st = it.status.lower()
                 if marker is None and st in IN_PROGRESS:
                     picked.append((it, "New"))
@@ -255,8 +258,11 @@ def explain(cust: dict) -> list[dict]:
     rows = []
     for it, ok in candidates(cust):
         sc = m.classify(it.title) if it.section in ("maintenance", "incidents") else None
+        reason = it.reason
+        if ok and it.section in LIFECYCLE and it.status.lower() not in IN_PROGRESS:
+            ok, reason = False, f"{it.status or 'not started'}: only In Progress posts are sent (plus one closing mail for a post that was sent)"
         rows.append({"section": it.section, "title": it.title, "status": it.status, "published": it.published,
-                     "included": ok, "reason": it.reason, "scope": sc.kind if sc else "all", "link": it.link})
+                     "included": ok, "reason": reason, "scope": sc.kind if sc else "all", "link": it.link})
     rows.sort(key=lambda r: r["published"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return rows
 
