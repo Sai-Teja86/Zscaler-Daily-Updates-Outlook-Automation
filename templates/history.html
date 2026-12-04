@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}History{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<h1>History {{ tip("Every digest sent or drafted, kept exactly as it went out.") }}</h1><p class="sub">Every email sent or drafted. Click one to see it exactly as it went out.</p>
+<div class="card">
+  <form method="get" style="margin:0 0 12px;display:flex;gap:10px;align-items:center">
+    <select name="customer" style="max-width:260px" onchange="this.form.submit()">
+      <option value="">All customers</option>
+      {% for c in customers %}<option value="{{ c.id }}" {{ 'selected' if customer == c.id }}>{{ c.name }}</option>{% endfor %}
+    </select>
+  </form>
+  <table class="t">
+    <tr><th>When</th><th>Customer</th><th>Subject</th><th>To</th><th>Updates {{ tip("How many updates the mail contained.") }}</th><th>Mode {{ tip("draft was saved in Outlook Drafts, send was emailed.") }}</th><th>Status {{ tip("ok means the mail was handed over. failed shows the error on hover.") }}</th></tr>
+    {% for r in rows %}
+    <tr><td class="nowrap">{{ r.sent_at|local }}</td><td>{{ r.customer_name }}{% if r.is_test %} <span class="pill off">test</span>{% endif %}</td>
+      <td><a href="/history/{{ r.id }}">{{ r.subject }}</a></td><td class="small">{{ r.to_addrs }}</td><td>{{ r.n_updates }}</td><td>{{ r.mode }}</td>
+      <td><span class="pill {{ 'ok' if r.status == 'ok' else 'failed' }}" title="{{ r.error }}">{{ r.status }}</span></td></tr>
+    {% else %}<tr><td colspan="7" class="muted">Nothing yet.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

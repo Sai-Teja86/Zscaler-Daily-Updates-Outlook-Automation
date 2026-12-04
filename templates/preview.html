@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block title %}Preview {{ cust.name }}{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<div style="display:flex;justify-content:space-between;align-items:flex-start">
+  <div><h1>Preview: {{ cust.name }} {{ tip("Shows the digest this customer would get. Nothing is sent or recorded here.") }}</h1><p class="sub">{{ cust.clouds|join(', ') }}. Nothing is sent or recorded by previewing.</p></div>
+  <a class="btn sec" href="/customers/{{ cust.id }}">Edit customer</a>
+</div>
+
+<div class="tabs">
+  <a href="?mode=next" class="{{ 'on' if mode != 'window' }}">What the next run would send</a>
+  <a href="?mode=window" class="{{ 'on' if mode == 'window' }}">Everything from the last {{ settings.first_run_lookback_hours }}h</a>
+</div>
+
+{% if digest.warnings %}<div class="flash warn">{% for w in digest.warnings %}{{ w }}<br>{% endfor %}</div>{% endif %}
+<div class="card">
+  <p style="margin:0 0 10px"><b>Subject:</b> {{ subject }}<br>
+  {% if mode != 'window' and not digest.should_send %}<span class="pill off">Would NOT send</span> <span class="muted">No new or changed items for this customer's policy.</span>
+  {% else %}<span class="pill ok">Would send</span> <span class="muted">{{ digest.total }} update(s){% if digest.cloud_changed %}, cloud status change{% endif %}.</span>{% endif %}</p>
+  <iframe class="frame" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="{{ body }}"></iframe>
+</div>
+
+{% if user.role == 'admin' %}
+<div class="card">
+  <h2>Send a test {{ tip("Sends the digest to one address of your choice so you can see it in a real mailbox. The customer is not marked as having received it.") }}</h2>
+  <form method="post" action="/customers/{{ cust.id }}/test" style="display:flex;gap:10px;align-items:center;margin:0" onsubmit="return confirm('Send the last {{ settings.first_run_lookback_hours }}h digest to this one address? State is not changed.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="to" placeholder="{{ settings.test_recipient or 'you@yourcompany.com' }}" style="max-width:340px">
+    <button class="btn">Send test ({{ settings.send_mode }})</button>
+    <span class="hint">Always includes the last {{ settings.first_run_lookback_hours }}h. Goes only to this address. Does not mark anything as sent for the customer.</span>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Why each post is in or out {{ tip("Every post that applies to this customer clouds, with the policy decision and the reason.") }}</h2>
+  <p class="hint" style="margin-top:0">Every post that applies to this customer's clouds, with the policy decision and reason.</p>
+  <table class="t">
+    <tr><th>Decision {{ tip("Included posts can be mailed. Excluded posts are filtered out by the policy.") }}</th><th>Module</th><th>Post</th><th>Status</th><th>Posted</th><th>Reason</th></tr>
+    {% for r in rows %}
+    <tr><td>{% if r.included %}<span class="inc">Included</span>{% else %}<span class="exc">Excluded</span>{% endif %}</td>
+      <td>{{ module_labels[r.section] }}</td><td><a href="{{ r.link }}" target="_blank" rel="noopener">{{ r.title }}</a></td>
+      <td>{{ r.status }}</td><td class="nowrap">{{ r.published|local }}</td><td class="small">{{ r.reason }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">No posts.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

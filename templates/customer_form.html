@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% block title %}{{ cust.name or 'New customer' }}{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+{% set admin = user.role == 'admin' %}
+<div style="display:flex;justify-content:space-between;align-items:flex-start">
+  <div><h1>{{ cust.name or 'New customer' }}</h1><p class="sub">Customer, stakeholders and delivery policy.</p></div>
+  {% if cust.id %}<a class="btn sec" href="/customers/{{ cust.id }}/preview">Preview &amp; test send</a>{% endif %}
+</div>
+{% if errors %}<div class="err-list"><b>Fix these first:</b><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="/customers/save">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="id" value="{{ cust.id or '' }}">
+  <fieldset {{ 'disabled' if not admin }}>
+    <legend>Customer {{ tip("Who this digest is for and where it goes.") }}</legend>
+    <div class="row"><label class="l">Name {{ tip("Customer name shown in the mail greeting and subject. Must be unique.") }}</label><input type="text" name="name" value="{{ cust.name }}" required></div>
+    <div class="row"><label class="checks"><span class="checks"><label><input type="checkbox" name="enabled" {{ 'checked' if cust.enabled }}> Enabled (included in runs)</label></span></label> {{ tip("Untick to pause mails for this customer without deleting it.") }}</div>
+    <div class="row"><label class="l">Zscaler clouds {{ tip("The Zscaler clouds this customer is on. Only posts that name one of these clouds are sent. A customer can have several.") }}</label>
+      {% for g, doms in cloud_groups.items() %}
+        <div class="small muted" style="margin-top:6px">{{ g }}</div>
+        <div class="checks">{% for d in doms %}<label><input type="checkbox" name="clouds" value="{{ d }}" {{ 'checked' if d in cust.clouds }}> {{ d }}</label>{% endfor %}</div>
+      {% endfor %}
+      <div class="hint">Posts that name none of the customer's clouds are never sent.</div></div>
+    <div class="row"><label class="l">Stakeholder emails {{ tip("Who receives the digest. One address per line.") }}</label><textarea name="emails" placeholder="one per line">{{ cust.emails|join('\n') }}</textarea></div>
+    <div class="row"><label class="l">CC (optional) {{ tip("Addresses copied on this customer digest only. One per line.") }}</label><textarea name="cc" style="min-height:50px">{{ cust.cc|join('\n') }}</textarea></div>
+  </fieldset>
+
+  <fieldset {{ 'disabled' if not admin }}>
+    <legend>Policy: which locations matter {{ tip("Limits maintenance, incidents and data center status to the places this customer cares about.") }}</legend>
+    <p class="hint" style="margin-top:0">Leave all three empty to receive every location. Global posts (no location named) always go to everyone on the customer's clouds. Example: country <b>India</b> gives Mumbai, Chennai, Hyderabad, New Delhi, Kolkata posts.</p>
+    <div class="row"><label class="l">Regions {{ tip("Whole regions the customer cares about. Americas, APAC or EMEA.") }}</label>
+      <div class="checks">{% for r in regions %}<label><input type="checkbox" name="regions" value="{{ r }}" {{ 'checked' if r in cust.regions }}> {{ r }}</label>{% endfor %}</div></div>
+    <div class="row"><label class="l">Countries {{ tip("Countries of interest. India covers Mumbai, Chennai, Hyderabad, New Delhi and Kolkata data centers. One per line.") }}</label>
+      <textarea name="countries" list="countries" style="min-height:50px" placeholder="India">{{ cust.countries|join('\n') }}</textarea>
+      <div class="hint">One per line. Known: {{ known.countries|join(', ') }}</div></div>
+    <div class="row"><label class="l">Specific cities or data centers {{ tip("A city such as Mumbai covers all its data centers. A name such as Mumbai VII covers just that one. One per line.") }}</label>
+      <textarea name="locations" style="min-height:50px" placeholder="Mumbai&#10;Chennai II">{{ cust.locations|join('\n') }}</textarea>
+      <div class="hint">A city (<code>Mumbai</code>) covers all its data centers. A DC name (<code>Mumbai VII</code>) covers one.</div></div>
+    <div class="row"><label class="checks"><span class="checks"><label><input type="checkbox" name="include_regional" {{ 'checked' if cust.include_regional }}> Also send region-wide notices for the customer's regions (for example "APAC Region" maintenance to an India customer)</label></span></label> {{ tip("Region-wide posts such as APAC maintenance also reach a customer who only listed a country or city in that region.") }}</div>
+  </fieldset>
+
+  <fieldset {{ 'disabled' if not admin }}>
+    <legend>Modules in the digest {{ tip("Which sections of Zscaler Trust appear in this customer digest.") }}</legend>
+    <div class="checks">{% for k, label in module_labels.items() %}<label><input type="checkbox" name="modules" value="{{ k }}" {{ 'checked' if cust.modules[k] }}> {{ label }}</label>{% endfor %}</div>
+    <div class="hint">Cloud Status: core services go to everyone; data center status follows the policy. Advisories and notifications go to all customers on a matching cloud.</div>
+  </fieldset>
+
+  {% if admin %}<button class="btn">Save</button>{% endif %}
+</form>
+
+{% if cust.id and admin %}
+<div class="card" style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
+  <form method="post" action="/customers/{{ cust.id }}/run" style="margin:0" onsubmit="return confirm('Run for this customer now? Sends if there is anything new.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sec">Run for this customer</button> {{ tip("Runs the digest for this customer only. Sends only if something is new.") }}</form>
+  <form method="post" action="/customers/{{ cust.id }}/reset-state" style="margin:0" onsubmit="return confirm('Forget what this customer has already received?')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sec">Reset sent state</button> {{ tip("Forget what this customer already received. The next run treats everything as new.") }}</form>
+  <form method="post" action="/customers/{{ cust.id }}/delete" style="margin:0" onsubmit="return confirm('Delete {{ cust.name }}? This cannot be undone.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger">Delete customer</button> {{ tip("Permanently removes the customer and its sent state. History stays.") }}</form>
+</div>
+{% endif %}
+{% endblock %}

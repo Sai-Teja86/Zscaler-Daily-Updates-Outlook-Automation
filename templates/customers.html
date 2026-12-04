@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block title %}Customers{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<div style="display:flex;justify-content:space-between;align-items:flex-start">
+  <div><h1>Customers &amp; policies {{ tip("Every customer, the clouds they are on and which locations they get updates for.") }}</h1><p class="sub">Who gets what. A policy limits maintenance, incidents and data center status to the locations a customer cares about.</p></div>
+  {% if user.role == 'admin' %}<a class="btn" href="/customers/new">+ Add customer</a>{% endif %}
+</div>
+<div class="card">
+  <table class="t">
+    <tr><th>Customer</th><th>Clouds {{ tip("Zscaler clouds the customer is on.") }}</th><th>Policy {{ tip("Locations the customer gets maintenance, incidents and data center status for. All locations means no filter.") }}</th><th>Stakeholders {{ tip("Number of recipient addresses.") }}</th><th>Modules {{ tip("Sections included in the digest.") }}</th><th></th></tr>
+    {% for c in customers %}
+    <tr>
+      <td><a href="/customers/{{ c.id }}"><b>{{ c.name }}</b></a> {% if not c.enabled %}<span class="pill off">disabled</span>{% endif %}</td>
+      <td>{{ c.clouds|join(', ') }}</td>
+      <td>
+        {% if not (c.regions or c.countries or c.locations) %}<span class="muted">All locations</span>
+        {% else %}
+          {% if c.regions %}<div><span class="muted small">Regions:</span> {{ c.regions|join(', ') }}</div>{% endif %}
+          {% if c.countries %}<div><span class="muted small">Countries:</span> {{ c.countries|join(', ') }}</div>{% endif %}
+          {% if c.locations %}<div><span class="muted small">Locations:</span> {{ c.locations|join(', ') }}</div>{% endif %}
+        {% endif %}
+      </td>
+      <td>{{ c.emails|length }}</td>
+      <td class="small">{% for k, on in c.modules.items() %}{% if on %}{{ module_labels[k] }}{% if not loop.last %}, {% endif %}{% endif %}{% endfor %}</td>
+      <td class="right nowrap"><a class="btn sec sm" href="/customers/{{ c.id }}/preview">Preview</a></td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="muted">No customers yet.</td></tr>{% endfor %}
+  </table>
+</div>
+<div class="card" style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+  <a class="btn sec" href="/customers.xlsx">Export Excel</a> {{ tip("Download all customers with clouds, stakeholders and policies as an Excel file.") }}
+  {% if user.role == 'admin' %}
+  <form method="post" action="/customers/import" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center;margin:0">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="file" accept=".xlsx" required>
+    <button class="btn">Import Excel</button> {{ tip("Upload an Excel file to add or update customers. Existing customers get clouds and stakeholders replaced, policies are kept.") }}
+    <span class="hint">Columns: customer, tenant (comma separated for several clouds), mail id. Existing customers get their clouds and stakeholders replaced; policies are kept.</span>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

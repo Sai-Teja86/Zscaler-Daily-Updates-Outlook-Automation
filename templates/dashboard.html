@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Dashboard{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<h1>Dashboard {{ tip("Overview of the digest service: customers, last run, next watcher check and how mail is sent.") }}</h1><p class="sub">Daily Zscaler Trust updates, filtered per customer policy.</p>
+
+{% if settings.send_mode == 'send' %}
+<div class="banner">Send mode is <b>send</b>: runs email real stakeholders via <b>{{ settings.backend }}</b>.</div>
+{% else %}
+<div class="banner">Send mode is <b>draft</b>: nothing is emailed; messages are saved as Outlook drafts.</div>
+{% endif %}
+
+<div class="grid g4">
+  <div class="card stat"><div class="n">{{ enabled }} / {{ customers|length }}</div><div class="l">Customers enabled {{ tip("Customers that are switched on and included in runs, out of all customers.") }}</div></div>
+  <div class="card stat"><div class="n">{% if runs %}<span class="pill {{ runs[0].status }}">{{ runs[0].status }}</span>{% else %}-{% endif %}</div>
+    <div class="l">Last run {% if runs %}{{ runs[0].started|local }}{% endif %} {{ tip("Result of the most recent run that sent or failed. ok = finished cleanly, partial = some mails failed.") }}</div></div>
+  <div class="card stat"><div class="n" style="font-size:18px">{% if next_run %}{{ next_run|local }}{% else %}Off{% endif %}</div><div class="l">Next watcher check {{ tip("When the 24x7 watcher will next look at the source. Off means the watcher is switched off on the Schedule & Run tab.") }}</div></div>
+  <div class="card stat"><div class="n" style="font-size:18px">{{ settings.backend|upper }} / {{ settings.send_mode }}</div><div class="l">Sender {{ tip("Backend (Outlook or SMTP) and mode. Draft saves to Outlook Drafts, send emails stakeholders.") }}</div></div>
+</div>
+
+<div class="grid g2">
+  <div class="card"><h2>Recent emails {{ tip("The latest digests sent or drafted. Open one to see it as it went out.") }}</h2>
+    <table class="t"><tr><th>When</th><th>Customer</th><th>Updates</th><th>Status</th></tr>
+    {% for r in sent %}<tr><td class="nowrap">{{ r.sent_at|local }}</td>
+      <td><a href="/history/{{ r.id }}">{{ r.customer_name }}</a>{% if r.is_test %} <span class="pill off">test</span>{% endif %}</td>
+      <td>{{ r.n_updates }}</td><td><span class="pill {{ 'ok' if r.status == 'ok' else 'failed' }}">{{ r.status }}</span></td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Nothing sent yet.</td></tr>{% endfor %}</table>
+  </div>
+  <div class="card"><h2>Recent runs {{ tip("Latest manual runs and watcher runs that had something to send. Click log for details.") }}</h2>
+    <table class="t"><tr><th>Started</th><th>By</th><th>Sent</th><th>Failed</th><th>Skipped</th><th></th></tr>
+    {% for r in runs %}<tr><td class="nowrap">{{ r.started|local }}</td><td>{{ r.trigger }}</td><td>{{ r.sent }}</td><td>{{ r.failed }}</td><td>{{ r.skipped }}</td>
+      <td><a href="/runs/{{ r.id }}">log</a></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">No runs yet.</td></tr>{% endfor %}</table>
+  </div>
+</div>
+{% endblock %}

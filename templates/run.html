@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Run {{ run.id }}{% endblock %}
+{% block body %}
+<p><a href="/schedule">&larr; Schedule &amp; Run</a></p>
+<h1>Run #{{ run.id }}</h1>
+<p class="sub">{{ run.started|local }} · by {{ run.trigger }} · <span class="pill {{ run.status }}">{{ run.status }}</span> · sent {{ run.sent }}, failed {{ run.failed }}, skipped {{ run.skipped }}</p>
+<pre class="log">{{ run.log }}</pre>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% block title %}Settings{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<h1>Settings {{ tip("Site-wide options: company logo, how mail is sent, and what the mail says. Schedule and Run now live on the Schedule & Run tab.") }}</h1><p class="sub">Branding, sending and content.</p>
+<form method="post" action="/settings" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset><legend>Company logo {{ tip("Your company logo. It appears on the login page and in the top right corner of every digest mail.") }}</legend>
+    {% if s.logo_b64 %}<div class="row"><span class="logo-prev"><img src="/logo?v={{ s.logo_b64|length }}" alt="Current logo"></span></div>{% endif %}
+    <div class="row"><label class="l">Upload logo {{ tip("PNG, JPEG, GIF or WebP, up to 400 KB. A wide logo about 300 px by 80 px works best. It is shown on a white background so dark logos stay readable.") }}</label>
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/gif,image/webp"></div>
+    {% if s.logo_b64 %}<div class="row"><label class="checks"><label><input type="checkbox" name="remove_logo"> Remove current logo</label></label></div>{% endif %}
+  </fieldset>
+
+  <fieldset><legend>Sending {{ tip("How and where digests are delivered.") }}</legend>
+    <div class="row"><label class="l">Mode {{ tip("Draft saves each mail in Outlook Drafts and sends nothing, safe for testing. Send emails the stakeholders for real.") }}</label>
+      <select name="send_mode" style="max-width:360px">
+        <option value="draft" {{ 'selected' if s.send_mode == 'draft' }}>Draft: save in Outlook Drafts, nothing is sent</option>
+        <option value="send" {{ 'selected' if s.send_mode == 'send' }}>Send: email stakeholders</option></select></div>
+    <div class="row"><label class="l">Backend {{ tip("Classic Outlook uses the Outlook installed and signed in on this PC. SMTP uses a mail server, for when this app is hosted elsewhere.") }}</label>
+      <select name="backend" id="backend-select" style="max-width:360px">
+        <option value="outlook" {{ 'selected' if s.backend != 'smtp' }}>Classic Outlook on this PC</option>
+        <option value="smtp" {{ 'selected' if s.backend == 'smtp' }}>SMTP server (for hosting)</option></select></div>
+
+    <div id="outlook-box" {{ 'hidden' if s.backend == 'smtp' }}>
+      <div class="row"><label class="l">Outlook account to send from (optional) {{ tip("Leave empty to use the default Outlook account. Enter an account address or name, for example a shared mailbox, to send from that one.") }}</label>
+        <input type="text" name="send_from_account" value="{{ s.send_from_account }}" placeholder="shared-mailbox@company.com"></div>
+    </div>
+
+    <div id="smtp-box" {{ 'hidden' if s.backend != 'smtp' }}>
+      <div class="grid g2">
+        <div class="row"><label class="l">SMTP host {{ tip("Address of your outgoing mail server, for example smtp.office365.com.") }}</label><input type="text" name="smtp_host" value="{{ s.smtp_host }}"></div>
+        <div class="row"><label class="l">SMTP port {{ tip("Usually 587 for STARTTLS or 465 for SSL.") }}</label><input type="text" name="smtp_port" value="{{ s.smtp_port }}"></div>
+        <div class="row"><label class="l">SMTP security {{ tip("starttls upgrades a normal connection to encrypted (port 587). ssl is encrypted from the start (port 465). none is unencrypted, avoid it.") }}</label><select name="smtp_security">
+          {% for v in ['starttls','ssl','none'] %}<option value="{{ v }}" {{ 'selected' if s.smtp_security == v }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="row"><label class="l">From address {{ tip("The sender address shown on digests. The mail server must allow it.") }}</label><input type="text" name="smtp_from" value="{{ s.smtp_from }}"></div>
+        <div class="row"><label class="l">SMTP user {{ tip("Login name for the mail server. Often the full mailbox address. Leave empty if the server needs no login.") }}</label><input type="text" name="smtp_user" value="{{ s.smtp_user }}" autocomplete="off"></div>
+        <div class="row"><label class="l">SMTP password {{ tip("Password or app password for the mail server. Stored in the local database and never shown again. Leave empty to keep the saved one.") }}</label><input type="password" name="smtp_password" placeholder="(unchanged)" autocomplete="new-password"></div>
+      </div>
+      <div class="hint">The SMTP password is stored in the local database file. Protect <code>data/app.db</code>. SMTP cannot save drafts: use send mode.</div>
+    </div>
+
+    <div class="row" style="margin-top:12px"><label class="l">Test recipient {{ tip("Address used by the sender test button below. Use your own mailbox.") }}</label><input type="text" name="test_recipient" value="{{ s.test_recipient }}" style="max-width:360px"></div>
+    <div class="row"><label class="l">Always CC (comma separated) {{ tip("These addresses are copied on every customer digest, for example your team mailbox.") }}</label><input type="text" name="global_cc" value="{{ s.global_cc }}"></div>
+  </fieldset>
+
+  <fieldset><legend>Content {{ tip("What the digest mail looks like and says.") }}</legend>
+    <div class="row"><label class="l">Subject prefix {{ tip("Start of every subject line. The customer name, clouds, date and update count follow it.") }}</label><input type="text" name="subject_prefix" value="{{ s.subject_prefix }}"></div>
+    <div class="row"><label class="l">Signature {{ tip("Team name printed under Regards at the bottom of each mail.") }}</label><input type="text" name="team_signature" value="{{ s.team_signature }}"></div>
+    <div class="grid g2">
+      <div class="row"><label class="l">Display time zone {{ tip("Time zone used for all times in mails and in this app. UTC is always shown in brackets.") }}</label><select name="display_timezone">
+        {% for t in timezones %}<option {{ 'selected' if s.display_timezone == t }}>{{ t }}</option>{% endfor %}</select></div>
+      <div class="row"><label class="l">First-run lookback (hours) {{ tip("For a customer that has never received a digest, how far back to look for posts on the very first run.") }}</label><input type="number" name="first_run_lookback_hours" value="{{ s.first_run_lookback_hours }}" min="1" max="720"></div>
+    </div>
+    <div class="row"><label class="checks"><label><input type="checkbox" name="send_if_no_updates" {{ 'checked' if s.send_if_no_updates == '1' }}> Send even when nothing is new (manual runs only)</label></label>
+      {{ tip("By default a customer gets mail only when there is something new. Tick to make Run now mail everyone anyway. The watcher never does this.") }}</div>
+  </fieldset>
+  <button class="btn">Save settings</button>
+</form>
+<div class="card" style="margin-top:20px">
+  <form method="post" action="/settings/test-send" style="margin:0;display:flex;gap:12px;align-items:center">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn sec">Send sender test</button>{{ tip("Sends a one-line mail to the test recipient with the saved settings to prove the backend works.") }}<span class="hint">Uses the saved settings.</span>
+  </form>
+</div>
+{% endblock %}

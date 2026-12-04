@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Zscaler Digest{% endblock %}</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('zs-theme')||'dark'}catch(e){}</script>
+<link rel="stylesheet" href="/static/app.css"></head>
+<body>
+{% if user %}
+<header class="top">
+  <span class="logo">Zscaler Digest</span>
+  <nav>
+    {% set p = request.url.path %}
+    <a href="/" class="{{ 'on' if p == '/' }}">Dashboard</a>
+    <a href="/customers" class="{{ 'on' if p.startswith('/customers') }}">Customers</a>
+    <a href="/schedule" class="{{ 'on' if p.startswith('/schedule') or p.startswith('/runs') }}">Schedule &amp; Run</a>
+    <a href="/history" class="{{ 'on' if p.startswith('/history') }}">History</a>
+    {% if user.role == 'admin' %}
+    <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Settings</a>
+    <a href="/users" class="{{ 'on' if p.startswith('/users') }}">Users</a>
+    {% endif %}
+  </nav>
+  <span class="who">
+    {% if running %}<span class="pill running">Run in progress</span>{% endif %}
+    <button type="button" class="themebtn" id="themebtn" title="Switch light / dark">Light</button>
+    <a href="/account">{{ user.username }} ({{ user.role }})</a>
+    <form method="post" action="/logout" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sec sm logout">Log out</button></form>
+  </span>
+</header>
+{% else %}
+<button type="button" class="themebtn floating" id="themebtn" title="Switch light / dark">Light</button>
+{% endif %}
+<main>
+  {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+  {% block body %}{% endblock %}
+</main>
+<script src="/static/app.js"></script>
+</body></html>

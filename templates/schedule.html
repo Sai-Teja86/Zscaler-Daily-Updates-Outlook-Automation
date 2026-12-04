@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% block title %}Schedule &amp; Run{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<h1>Schedule &amp; Run {{ tip("Run the digest by hand, or let the watcher check Zscaler Trust all day and night for you.") }}</h1>
+<p class="sub">The watcher mails a customer only when something new appears for them.</p>
+
+{% if settings.send_mode == 'send' %}
+<div class="banner">Send mode is <b>send</b>: runs email real stakeholders via <b>{{ settings.backend }}</b>.</div>
+{% else %}
+<div class="banner">Send mode is <b>draft</b>: nothing is emailed; messages are saved as Outlook drafts.</div>
+{% endif %}
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Watcher (24x7) {{ tip("When on, the app re-checks trust.zscaler.com every few minutes for as long as this PC and the app are running. A customer gets a mail only when a new post, a status change, or a Cloud Status change applies to them. Nothing new means no mail. Turn it off to stop.") }}</h2>
+    <p>Status:
+      {% if settings.schedule_enabled == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill off">Off</span>{% endif %}
+      {% if running %}<span class="pill running">Checking now</span>{% endif %}</p>
+    <p class="muted small" style="margin:0 0 4px">Last check: {% if last_check %}{{ last_check|local("%d %b %Y %H:%M:%S") }}{% else %}never{% endif %}
+      {{ tip("The last time the watcher fetched the source and compared it with what each customer already received.") }}</p>
+    <p class="muted small">Next check: {% if next_run %}{{ next_run|local("%d %b %Y %H:%M:%S") }}{% else %}Off{% endif %}</p>
+    {% if user.role == 'admin' %}
+    <form method="post" action="/schedule/save">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="row switch"><label class="checks"><label><input type="checkbox" name="schedule_enabled" {{ 'checked' if settings.schedule_enabled == '1' }}> Keep watching</label></label>
+        {{ tip("Keeps checking while this PC is on and the app is running. Switch off to stop all automatic mails.") }}</div>
+      <div class="row"><label class="l">Check every (minutes) {{ tip("How often the source is checked. From 5 to 1440. Zscaler pages are cached for about 5 minutes, so a lower value gives no benefit.") }}</label>
+        <input type="number" name="interval" min="5" max="1440" value="{{ interval }}" style="max-width:140px"></div>
+      <button class="btn">Save</button>
+      <div class="hint" style="margin-top:8px">Turning it on checks right away, then keeps to the interval.</div>
+    </form>
+    {% else %}<p class="muted">Only an admin can change the watcher.</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Run now {{ tip("Builds every enabled customer's digest right now and mails only those who have something new. Same logic as the watcher, started by hand.") }}</h2>
+    {% if user.role == 'admin' %}
+    <form method="post" action="/run" style="margin:0"
+          onsubmit="return confirm('{{ 'Run now and EMAIL real stakeholders?' if settings.send_mode == 'send' else 'Run now and save drafts?' }}')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn" {{ 'disabled' if running }}>Run now</button>
+      <span id="runstate" class="muted" style="margin-left:10px">{% if running %}Running…{% else %}Sends only if something is new.{% endif %}</span>
+    </form>
+    {% else %}<p class="muted">Only an admin can run.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card"><h2>Recent runs {{ tip("Manual runs and watcher checks that sent or failed. Watcher checks with nothing to send are not listed.") }}</h2>
+  <table class="t"><tr><th>Started</th><th>By</th><th>Sent</th><th>Failed</th><th>Skipped</th><th></th></tr>
+  {% for r in runs %}<tr><td class="nowrap">{{ r.started|local }}</td><td>{{ r.trigger }}</td><td>{{ r.sent }}</td><td>{{ r.failed }}</td><td>{{ r.skipped }}</td>
+    <td><a href="/runs/{{ r.id }}">log</a></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No runs yet.</td></tr>{% endfor %}</table>
+</div>
+{% if running %}<script>
+(function poll(){fetch('/api/status').then(r=>r.json()).then(s=>{
+  if(!s.running){location.reload();return;}
+  document.getElementById('runstate').textContent='Running… '+(s.current||'');setTimeout(poll,2000);}).catch(()=>setTimeout(poll,4000));})();
+</script>{% endif %}
+{% endblock %}

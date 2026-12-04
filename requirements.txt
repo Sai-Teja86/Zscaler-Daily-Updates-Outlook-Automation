@@ -1,0 +1,9 @@
+openpyxl
+pywin32
+tzdata
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+itsdangerous
+httpx

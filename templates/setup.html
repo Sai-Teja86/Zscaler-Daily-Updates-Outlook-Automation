@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}First-time setup{% endblock %}
+{% block body %}
+<div class="card login">
+  {% if settings.logo_b64 %}<img class="brandlogo" src="/logo" alt="Company logo">{% endif %}
+  <h1>First-time setup</h1><p class="sub">Create the first admin. This page works only from this PC and only until a user exists.</p>
+  {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row"><label class="l">Admin username</label><input type="text" name="username" autofocus></div>
+    <div class="row"><label class="l">Password</label><input type="password" name="password" autocomplete="new-password"><div class="hint">At least 10 characters.</div></div>
+    <div class="row"><label class="l">Repeat password</label><input type="password" name="password2" autocomplete="new-password"></div>
+    <button class="btn" style="width:100%">Create admin</button>
+  </form>
+</div>
+{% endblock %}

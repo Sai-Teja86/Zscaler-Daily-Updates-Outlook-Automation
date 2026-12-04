@@ -1,0 +1,13 @@
+# local data: customers, credentials, history
+data/
+logs/
+state/
+previews/
+data.xlsx
+config.json
+*.db
+*.key
+__pycache__/
+*.pyc
+*.bak
+_linkcheck.html

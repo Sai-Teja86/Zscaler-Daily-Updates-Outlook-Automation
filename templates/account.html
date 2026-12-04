@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Account{% endblock %}
+{% block body %}{% from "_macros.html" import tip %}
+<h1>Account {{ tip("Your own login details.") }}</h1><p class="sub">{{ user.username }} · {{ user.role }}</p>
+<div class="card" style="max-width:420px"><h2>Change password {{ tip("Choose a new password of at least 10 characters.") }}</h2>
+  <form method="post" action="/account/password">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row"><label class="l">Current password</label><input type="password" name="current" autocomplete="current-password"></div>
+    <div class="row"><label class="l">New password (10+ chars)</label><input type="password" name="password" autocomplete="new-password"></div>
+    <div class="row"><label class="l">Repeat new password</label><input type="password" name="password2" autocomplete="new-password"></div>
+    <button class="btn">Change password</button>
+  </form>
+</div>
+{% endblock %}
