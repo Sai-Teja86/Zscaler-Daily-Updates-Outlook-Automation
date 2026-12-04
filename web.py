@@ -313,6 +313,8 @@ def _form_to_customer(form, cid: int | None) -> tuple[dict, list[str]]:
     pol, perrs = _validate_policy(_lines(form.get("countries", "")), _lines(form.get("locations", "")))
     c["countries"], c["locations"] = pol["countries"], pol["locations"]
     errs += perrs
+    if not perrs:
+        errs += m.conflicts(m.Policy(c["regions"], c["countries"], c["locations"], c.get("include_regional", True)))
     return c, errs
 
 

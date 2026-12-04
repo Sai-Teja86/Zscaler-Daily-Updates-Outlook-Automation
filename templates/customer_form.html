@@ -25,14 +25,14 @@
   </fieldset>
 
   <fieldset {{ 'disabled' if not admin }}>
-    <legend>Policy: which locations matter {{ tip("Limits maintenance, incidents and data center status to the places this customer cares about.") }}</legend>
-    <p class="hint" style="margin-top:0">Leave all three empty to receive every location. Global posts (no location named) always go to everyone on the customer's clouds. Example: country <b>India</b> gives Mumbai, Chennai, Hyderabad, New Delhi, Kolkata posts.</p>
-    <div class="row"><label class="l">Regions {{ tip("Whole regions the customer cares about. Americas, APAC or EMEA.") }}</label>
+    <legend>Policy: which locations matter {{ tip("Limits maintenance, incidents and data center status to the places this customer cares about. A post must match every box that is filled in.") }}</legend>
+    <p class="hint" style="margin-top:0">Leave all three empty to receive every location. <b>A post is sent only if it matches every box you fill in</b> (regions AND countries AND cities/DCs): APAC + India gives India only, not Hong Kong. Global posts (no location named) always go to everyone on the customer's clouds. Example: country <b>India</b> gives Mumbai, Chennai, Hyderabad, New Delhi, Kolkata posts.</p>
+    <div class="row"><label class="l">Regions {{ tip("Regions the post must be in. Americas, APAC or EMEA. Combined with Countries or Cities, both must fit.") }}</label>
       <div class="checks">{% for r in regions %}<label><input type="checkbox" name="regions" value="{{ r }}" {{ 'checked' if r in cust.regions }}> {{ r }}</label>{% endfor %}</div></div>
-    <div class="row"><label class="l">Countries {{ tip("Countries of interest. India covers Mumbai, Chennai, Hyderabad, New Delhi and Kolkata data centers. One per line.") }}</label>
+    <div class="row"><label class="l">Countries {{ tip("The post must be in one of these countries. India covers Mumbai, Chennai, Hyderabad, New Delhi and Kolkata data centers. One per line.") }}</label>
       <textarea name="countries" list="countries" style="min-height:50px" placeholder="India">{{ cust.countries|join('\n') }}</textarea>
       <div class="hint">One per line. Known: {{ known.countries|join(', ') }}</div></div>
-    <div class="row"><label class="l">Specific cities or data centers {{ tip("A city such as Mumbai covers all its data centers. A name such as Mumbai VII covers just that one. One per line.") }}</label>
+    <div class="row"><label class="l">Specific cities or data centers {{ tip("The post must name one of these. A city such as Mumbai covers all its data centers. A name such as Mumbai VII covers just that one. One per line.") }}</label>
       <textarea name="locations" style="min-height:50px" placeholder="Mumbai&#10;Chennai II">{{ cust.locations|join('\n') }}</textarea>
       <div class="hint">A city (<code>Mumbai</code>) covers all its data centers. A DC name (<code>Mumbai VII</code>) covers one.</div></div>
     <div class="row"><label class="checks"><span class="checks"><label><input type="checkbox" name="include_regional" {{ 'checked' if cust.include_regional }}> Also send region-wide notices for the customer's regions (for example "APAC Region" maintenance to an India customer)</label></span></label> {{ tip("Region-wide posts such as APAC maintenance also reach a customer who only listed a country or city in that region.") }}</div>

@@ -25,6 +25,8 @@ On first start the app imports `data.xlsx`, `config.json` and `state\state.json`
 | URL Categories, Privacy | All customers |
 | Cloud Apps | Per cloud |
 
+**A post is sent only if it matches every filled-in policy box** (regions AND countries AND cities/DCs). Example: APAC + India = India only; contradictory boxes (EMEA + India) are rejected on save.
+
 Policy fields (Customers → edit): **regions**, **countries** (India = Mumbai, Chennai, Hyderabad, New Delhi, Kolkata…),
 **cities / DCs** (`Mumbai` = all Mumbai DCs, `Mumbai VII` = one). All empty = every location.
 "Also send region-wide notices" gives an India customer APAC-wide posts. Fail-open rules: unknown country but known

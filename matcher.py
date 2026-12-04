@@ -220,7 +220,35 @@ def classify(title: str) -> Scope:
     return Scope("global", reason="global: no location in title")
 
 
+def _loc_info(name: str) -> tuple[str | None, str | None]:
+    """(country, region) of a policy location (city or DC name), None when unknown."""
+    base = _base_city(name)
+    if base in CITIES:
+        c, r = CITIES[base]
+        return (c or None), (r or None)
+    return None, None
+
+
+def conflicts(policy: Policy) -> list[str]:
+    """With 'all must match', criteria that exclude each other would send nothing. Report them for the form."""
+    out = []
+    pr = {r.lower() for r in policy.regions}
+    pc = {c.lower() for c in policy.countries}
+    for c in policy.countries:
+        reg = COUNTRY_REGION.get(c)
+        if pr and reg and reg.lower() not in pr:
+            out.append(f"Country {c} is in {reg}, which is not ticked under Regions. Nothing would match.")
+    for l in policy.locations:
+        country, reg = _loc_info(l)
+        if pr and reg and reg.lower() not in pr:
+            out.append(f"Location {l} is in {reg}, which is not ticked under Regions. Nothing would match.")
+        if pc and country and country.lower() not in pc:
+            out.append(f"Location {l} is in {country}, which is not listed under Countries. Nothing would match.")
+    return out
+
+
 def matches(scope: Scope, policy: Policy) -> tuple[bool, str]:
+    """A post is sent only if it satisfies EVERY filled-in criterion (regions, countries, cities/DCs)."""
     if policy.is_open():
         return True, "policy covers all locations"
     if scope.kind == "global":
@@ -228,29 +256,61 @@ def matches(scope: Scope, policy: Policy) -> tuple[bool, str]:
     p_regions = {r.lower() for r in policy.regions}
     p_countries = {c.lower() for c in policy.countries}
     p_locs = {l.lower() for l in policy.locations}
-    implied = {r.lower() for r in policy.implied_regions()}
+    c_regions = {COUNTRY_REGION[c].lower() for c in policy.countries if c in COUNTRY_REGION}   # regions of the countries
+    for l in policy.locations:
+        c_regions |= {r.lower() for r in [_loc_info(l)[1]] if r}
+    narrow = bool(p_countries or p_locs)   # country or city criteria present
+
+    def dc_ok(l: Loc) -> tuple[bool, str]:
+        why = []
+        if p_regions:
+            if l.region and l.region.lower() not in p_regions:
+                return False, f"region {l.region} not ticked"
+            why.append(f"region {l.region or 'unknown'}")
+        if p_countries:
+            if l.country:
+                if l.country.lower() not in p_countries:
+                    return False, f"country {l.country} not listed"
+            elif l.region and l.region.lower() not in {COUNTRY_REGION[c].lower() for c in policy.countries if c in COUNTRY_REGION}:
+                return False, f"region {l.region} has none of the listed countries"   # country unknown: judge by region
+            why.append(f"country {l.country or 'unknown'}")
+        if p_locs:
+            if l.name.lower() not in p_locs and l.city.lower() not in p_locs:
+                return False, "not a listed city or DC"
+            why.append("listed location")
+        return True, " + ".join(why)
 
     if scope.kind == "dc":
+        reasons = []
         for l in scope.locs:
-            if l.name.lower() in p_locs or l.city.lower() in p_locs:
-                return True, f"DC {l.name}: location match"
-            if l.country and l.country.lower() in p_countries:
-                return True, f"DC {l.name}: country {l.country}"
-            if l.region and l.region.lower() in p_regions:
-                return True, f"DC {l.name}: region {l.region}"
-            if not l.country and l.region and l.region.lower() in implied:  # fail open
-                return True, f"DC {l.name}: country unknown, region {l.region}"
-        return False, "no DC in policy: " + ", ".join(l.label() for l in scope.locs)
+            ok, why = dc_ok(l)
+            if ok:
+                return True, f"DC {l.name}: {why}"
+            reasons.append(f"{l.name} ({why})")
+        return False, "no DC passes all criteria: " + ", ".join(reasons)
 
     if scope.kind == "region":
-        hit = {r.lower() for r in scope.regions} & (p_regions | (implied if policy.include_regional else set()))
-        if hit:
-            return True, f"region-wide {', '.join(sorted(scope.regions))}"
-        return False, f"region {', '.join(sorted(scope.regions))} not in policy"
+        regs = {r.lower() for r in scope.regions}
+        label = ", ".join(sorted(scope.regions))
+        if narrow and not policy.include_regional:
+            return False, f"region-wide {label}: region-wide notices are off"
+        ok = regs
+        if p_regions:
+            ok = ok & p_regions
+        if narrow:
+            ok = ok & c_regions
+        if ok:
+            return True, f"region-wide {label}"
+        return False, f"region {label} does not fit the policy"
 
-    # country
-    if {c.lower() for c in scope.countries} & p_countries:
-        return True, f"country {', '.join(sorted(scope.countries))}"
-    if policy.include_regional and {r.lower() for r in scope.regions} & implied:
-        return True, f"country {', '.join(sorted(scope.countries))}: same region"
-    return False, f"country {', '.join(sorted(scope.countries))} not in policy"
+    # country named in the title
+    for c in sorted(scope.countries):
+        reg = (COUNTRY_REGION.get(c) or "").lower()
+        if p_countries and c.lower() not in p_countries:
+            continue
+        if p_regions and reg and reg not in p_regions:
+            continue
+        if p_locs and not any((_loc_info(l)[0] or "").lower() == c.lower() for l in policy.locations):
+            continue
+        return True, f"country {c}"
+    return False, f"country {', '.join(sorted(scope.countries))} does not fit the policy"
