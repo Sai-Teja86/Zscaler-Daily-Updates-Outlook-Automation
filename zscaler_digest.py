@@ -429,7 +429,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             else:
                 tiles.append(
                     f'<td align="center" bgcolor="{tile_colour}" style="padding:10px 6px;border:3px solid #ffffff;">'
-                    f'<a href="{section_url(key, cust.tenant)}" style="color:#ffffff;text-decoration:none;{font}">'
+                    f'<a href="#sec{key.replace("_", "")}" style="color:#ffffff;text-decoration:none;{font}">'
                     f'<span style="font-size:13px;font-weight:bold;">{name}</span><br>'
                     f'<span style="font-size:11px;">{label}</span></a></td>')
         # email: 4 tiles per row; web: one compact row that stays pinned
@@ -463,15 +463,9 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                 when.append(f"<b>End:</b> {fmt_dt(it.end, tz)}")
             if it.published:
                 when.append(f"<b>Posted:</b> {fmt_dt(it.published, tz)}")
-            body_c = clean_body(it.body_html)
-            if web:   # browser view keeps everything inside the tool: no outgoing links
-                body_c = re.sub(r"(?is)<a\b[^>]*>(.*?)</a>", r"\1", body_c)
-                title_h = html.escape(it.title)
-                foot = ""
-            else:
-                title_h = f'<a href="{html.escape(it.link)}" style="color:#212121;text-decoration:none;">{html.escape(it.title)}</a>'
-                foot = (f'<div style="margin-top:8px;font-size:11px;"><a href="{html.escape(it.link)}" style="color:#1565C0;">'
-                        f'Open on trust.zscaler.com &raquo;</a></div>')
+            # nothing in the digest leads outside: links in the post text become plain text
+            body_c = re.sub(r"(?is)<a\b[^>]*>(.*?)</a>", r"\1", clean_body(it.body_html))
+            title_h = html.escape(it.title)
             return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
                     f'border-left:4px solid {colour};"><tr><td style="padding:10px 12px;{font}font-size:13px;">'
                     f'<div style="font-size:14px;font-weight:bold;margin-bottom:4px;color:#212121;">{title_h}</div>'
@@ -480,7 +474,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<div style="font-size:11px;color:#555;margin-bottom:8px;">{" &nbsp;|&nbsp; ".join(when)}</div>'
                     + (f'<div style="font-size:11px;color:#7B1FA2;margin-bottom:6px;">Why you received this: {html.escape(it.reason)}</div>'
                        if show_reasons and it.reason else '') +
-                    f'<div style="font-size:12px;color:#333;">{body_c}</div>{foot}</td></tr></table>')
+                    f'<div style="font-size:12px;color:#333;">{body_c}</div></td></tr></table>')
 
         def ongoing_block(key: str) -> str:
             new_keys = {it.key for it, _n in updates.get(key, [])}
@@ -491,31 +485,23 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                      else "Still in progress (already reported)")
             out = f'<p style="font-size:12px;font-weight:bold;margin:14px 0 4px;">{title}</p>'
             for label, grp in cloud_groups(items, lambda a: a):
-                if web:   # full details inline
-                    out += cloud_bar(label, len(grp)) + "".join(card(a, "Already reported", SECTIONS[key][1]) for a in grp)
-                    continue
-                rows = "".join(
-                    f'<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;">{status_badge(a.status)}</td>'
-                    f'<td style="padding:4px 8px;border-bottom:1px solid #eee;"><a href="{html.escape(a.link)}" '
-                    f'style="color:#1565C0;">{html.escape(a.title)}</a><br>'
-                    f'<span style="color:#666;font-size:11px;">{fmt_dt(a.start, tz)}'
-                    f'{" &rarr; " + fmt_dt(a.end, tz) if a.end else ""}</span></td></tr>'
-                    for a in grp)
-                out += cloud_bar(label, len(grp)) + f'<table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;">{rows}</table>'
+                out += cloud_bar(label, len(grp)) + "".join(card(a, "Already reported", SECTIONS[key][1]) for a in grp)
             return out
 
         # --- sections ---
         sec_html = []
         for key in enabled:
             name, colour = SECTIONS[key]
-            right = "" if web else (f'<a href="{section_url(key, cust.tenant)}" style="color:#ffffff;font-size:11px;{font}text-decoration:none;">'
-                                    f'Open on trust.zscaler.com &raquo;</a>')
+            right = "" if web else (f'<a href="#top" style="color:#ffffff;font-size:11px;{font}text-decoration:none;">'
+                                    f'&#9650; Back to top</a>')
             head = (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:{4 if web else 22}px;"><tr>'
                     f'<td bgcolor="{colour}" style="padding:8px 12px;{font}color:#ffffff;font-size:15px;font-weight:bold;">{name}</td>'
                     f'<td bgcolor="{colour}" align="right" style="padding:8px 12px;">{right}</td>'
                     f'</tr></table>')
             if web:
                 head = f'<div id="sec-{key}{pid}" class="sec s-{key}">{head}'  # closed after the body below
+            else:
+                head = f'<a name="sec{key.replace("_", "")}" id="sec{key.replace("_", "")}"></a>{head}'
             if key == "cloud_status":
                 if cloud is None:
                     body = '<p style="color:#666;">Cloud status could not be retrieved this run.</p>'
@@ -526,9 +512,6 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     lis = "".join(f"<li><b>{html.escape(g)}</b>: {html.escape(n)}</li>" for g, n in cloud["impacted"])
                     body = (f'<p style="color:#C62828;font-weight:bold;">&#9888; {len(cloud["impacted"])} component(s) '
                             f'currently reporting an issue on {html.escape(tlabel)}:</p><ul>{lis}</ul>')
-                if not web:
-                    body += (f'<p style="font-size:11px;"><a href="{TRUST}/{cust.tenant}/cloud-status" style="color:#1565C0;">'
-                             f'View live cloud status</a></p>')
             else:
                 entries = updates.get(key, [])
                 if not entries:
@@ -536,11 +519,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                 else:
                     body = ""
                     for glabel, gentries in cloud_groups(entries, lambda e: e[0]):
-                        idx = "" if web else (
-                            '<ol style="font-size:12px;margin:8px 0 4px 18px;padding:0;">' + "".join(
-                                f'<li><a href="{html.escape(it.link)}" style="color:#1565C0;">{html.escape(it.title)}</a></li>'
-                                for it, _n in gentries) + '</ol>')
-                        body += cloud_bar(glabel, len(gentries)) + idx + "".join(card(it, note, colour) for it, note in gentries)
+                        body += cloud_bar(glabel, len(gentries)) + "".join(card(it, note, colour) for it, note in gentries)
             if key != "cloud_status":
                 body += ongoing_block(key)
             sec_html.append(f'{head}<div style="{font}font-size:13px;padding:4px 2px;">{body}</div>' + ('</div>' if web else ''))
@@ -595,16 +574,14 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                        f'<table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">{tile_rows}</table></div>'
                        f'<div class="content" style="padding:0 20px 10px;">{sec_joined}</div></div>')
     if not web:
-        cloud_chips = (f'<tr><td style="padding:2px 20px 0;{font}font-size:12px;color:#555;">Your clouds: '
-                       + " ".join(f'<a href="{TRUST}/{html.escape(c)}" style="color:#0B3D91;font-weight:bold;">{html.escape(c)}</a>'
-                                  for c in (clouds or [])) + '</td></tr>') if multi else ""
+        cloud_chips = ""
         sec_html = [sec_joined]
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  "Click a tile to open that module, or click any update title to open that update.")
+                  "Click a module tile to jump to its section below.")
     if web:
         return f"""<html><head><meta charset="utf-8"><style>html{{scroll-behavior:smooth}}{web_css}</style></head>
 <body style="margin:0;padding:0;background:#f4f6f8;">
@@ -627,6 +604,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 </div></body></html>"""
     return f"""<html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#f4f6f8;">
+<a name="top" id="top"></a>
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f6f8"><tr><td align="center" style="padding:16px 8px;">
 <table width="760" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:760px;border:1px solid #e0e0e0;">
 <tr><td bgcolor="{hdr_bg}" style="{hdr_border}padding:18px 20px;{font}color:{hdr_fg};">
@@ -641,7 +619,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 <tr><td style="padding:0 20px 10px;">{sec_joined}</td></tr>
 <tr><td bgcolor="#fafafa" style="padding:14px 20px;{font}font-size:11px;color:#777;border-top:1px solid #e0e0e0;">
   Regards,<br><b>{sig}</b><br><br>
-  Source: <a href="{TRUST}/{cust.tenant}" style="color:#1565C0;">trust.zscaler.com/{html.escape(tlabel)}</a>.
+  Source: Zscaler Trust portal.
   Times shown in {tz.key} with UTC in brackets. This is an automated digest; reply to this mail for questions.
 </td></tr>
 </table></td></tr></table></body></html>"""

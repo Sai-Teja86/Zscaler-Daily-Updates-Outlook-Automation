@@ -5,7 +5,7 @@
   <p style="margin:0 0 4px"><b>{{ r.subject }}</b></p>
   <p class="muted small" style="margin:0 0 12px">{{ r.sent_at|local }} · to {{ r.to_addrs }}{% if r.cc_addrs %} · cc {{ r.cc_addrs }}{% endif %} · {{ r.mode }} ·
     <span class="pill {{ 'ok' if r.status == 'ok' else 'failed' }}">{{ r.status }}</span>{% if r.error %} {{ r.error }}{% endif %}</p>
-  {% if has_web %}<div class="tabs"><a href="?view=browser" class="{{ 'on' if view == 'browser' }}">Browser view (tiles jump and stay pinned)</a><a href="?view=email" class="{{ 'on' if view == 'email' }}">As emailed (tiles open Zscaler Trust)</a></div>{% endif %}
+  {% if has_web %}<div class="tabs"><a href="?view=browser" class="{{ 'on' if view == 'browser' }}">Browser view (tiles jump and stay pinned)</a><a href="?view=email" class="{{ 'on' if view == 'email' }}">As emailed (tiles jump to sections)</a></div>{% endif %}
   <iframe class="frame" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="{{ mail }}"></iframe>
 </div>
 {% endblock %}
