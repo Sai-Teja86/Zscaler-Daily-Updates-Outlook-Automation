@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import dataclasses
 import html
+import io
 import logging
 import threading
 import time
@@ -289,6 +290,20 @@ def logo_of(settings: dict) -> tuple[bytes, str] | None:
     return None
 
 
+def logo_size(settings: dict, max_w: int = 120, max_h: int = 36) -> tuple[int, int]:
+    """Display size of the logo in the mail header, keeping its proportions."""
+    lg = logo_of(settings)
+    if lg:
+        try:
+            from PIL import Image
+            w, h = Image.open(io.BytesIO(lg[0])).size
+            k = min(max_w / w, max_h / h, 1)
+            return max(1, round(w * k)), max(1, round(h * k))
+        except Exception:  # noqa: BLE001
+            log.warning("could not read logo size")
+    return max_w, 0
+
+
 def mail_images(settings: dict) -> dict:
     lg = logo_of(settings)
     return {"zslogo": lg} if lg else {}
@@ -303,7 +318,7 @@ def render(d: Digest, settings: dict, now: datetime | None = None, show_reasons:
     return z.render_digest(shim, now, ZoneInfo(settings.get("display_timezone", "UTC")), d.updates, d.active, d.cloud,
                            enabled, cfg, tenant_label=", ".join(cust["clouds"]), show_reasons=show_reasons, web=web,
                            logo_src=(f"data:{settings['logo_mime']};base64,{settings['logo_b64']}" if web else "cid:zslogo") if logo_of(settings) else "",
-                           logo_dark=settings.get("logo_dark") == "1", clouds=cust["clouds"])
+                           logo_dark=settings.get("logo_dark") == "1", clouds=cust["clouds"], logo_size=logo_size(settings))
 
 
 def subject_of(d: Digest, settings: dict, now: datetime | None = None) -> str:

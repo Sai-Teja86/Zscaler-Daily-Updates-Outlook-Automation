@@ -378,7 +378,8 @@ def status_badge(status: str) -> str:
 def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str, list],
                   active: list[Item], cloud: dict | None, enabled: list[str], cfg: dict,
                   tenant_label: str | None = None, show_reasons: bool = False, web: bool = False,
-                  logo_src: str = "", logo_dark: bool = False, clouds: list[str] | None = None) -> str:
+                  logo_src: str = "", logo_dark: bool = False, clouds: list[str] | None = None,
+                  logo_size: tuple[int, int] = (120, 0)) -> str:
     """web=True: browser view. Tiles scroll to their section and stay pinned while scrolling.
     Outlook cannot do either, so the email (web=False) opens the Zscaler Trust pages instead."""
     tlabel = tenant_label or cust.tenant
@@ -390,8 +391,10 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     light = bool(logo_src and logo_dark)
     hdr_bg, hdr_fg = ("#ffffff", "#0B3D91") if light else ("#0B3D91", "#ffffff")
     hdr_border = "border-bottom:4px solid #0B3D91;" if light else ""
-    logo_td = (f'<td align="right" valign="middle" width="170" style="padding-left:12px;"><img src="{html.escape(logo_src, quote=True)}" '
-               f'alt="" style="max-height:52px;max-width:160px;border:0;display:block;margin-left:auto;"></td>') if logo_src else ""
+    # Outlook ignores CSS max-width/max-height on images, so the size is set with width/height attributes
+    logo_wh = f'width="{logo_size[0]}"' + (f' height="{logo_size[1]}"' if logo_size[1] else "")
+    logo_td = (f'<td align="right" valign="middle" width="140" style="padding-left:12px;"><img src="{html.escape(logo_src, quote=True)}" '
+               f'alt="" {logo_wh} style="border:0;display:block;margin-left:auto;"></td>') if logo_src else ""
     hdr = (f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="{font}color:{hdr_fg};">'
            f'<div style="font-size:20px;font-weight:bold;">Zscaler Daily Update</div>'
            f'<div style="font-size:13px;margin-top:4px;">{html.escape(cust.name)} &nbsp;|&nbsp; Tenant: <b>{html.escape(tlabel)}</b>'
