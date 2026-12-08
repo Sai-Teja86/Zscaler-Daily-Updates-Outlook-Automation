@@ -704,9 +704,19 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 only behind HTTPS and after setting up users")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--create-user")
+    ap.add_argument("--reset-password", metavar="NAME", help="set a new password for an existing user")
     ap.add_argument("--role", default="admin", choices=["admin", "viewer"])
     a = ap.parse_args()
     db.init()
+    if a.reset_password:
+        pw = getpass.getpass("New password (min 10 chars): ")
+        err = _pw_error(pw, getpass.getpass("Repeat: "))
+        if err:
+            sys.exit(err)
+        with db.conn() as c:
+            n = c.execute("UPDATE users SET pw_hash=? WHERE username=?", (db.hash_password(pw), a.reset_password)).rowcount
+        print("password changed" if n else f"no user named {a.reset_password}")
+        return
     if a.create_user:
         pw = getpass.getpass("Password (min 10 chars): ")
         err = _pw_error(pw, getpass.getpass("Repeat: "))
