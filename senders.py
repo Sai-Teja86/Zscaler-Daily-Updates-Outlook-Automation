@@ -46,7 +46,7 @@ class OutlookSender:
                                 break
                         else:
                             raise RuntimeError(f"Outlook account '{self.from_account}' not found")
-                to, cc, subject, html_body, mode, images = args
+                to, cc, subject, html_body, mode, images, files = args
                 mail = app.CreateItem(0)
                 if account is not None:
                     mail._oleobj_.Invoke(*(64209, 0, 8, 0, account))  # SendUsingAccount
@@ -62,6 +62,11 @@ class OutlookSender:
                     att = mail.Attachments.Add(path)
                     att.PropertyAccessor.SetProperty("http://schemas.microsoft.com/mapi/proptag/0x3712001F", cid)
                     att.PropertyAccessor.SetProperty("http://schemas.microsoft.com/mapi/proptag/0x7FFE000B", True)  # hidden attachment
+                for fname, data in (files or {}).items():
+                    path = os.path.join(tempfile.mkdtemp(prefix="zsdigest_"), os.path.basename(fname))
+                    with open(path, "wb") as fh:
+                        fh.write(data)
+                    mail.Attachments.Add(path)
                 mail.Send() if mode == "send" else mail.Save()
                 fut.set_result(None)
             except Exception as e:  # noqa: BLE001
@@ -69,10 +74,10 @@ class OutlookSender:
                 fut.set_exception(e)
 
     def send(self, to: list[str], cc: list[str], subject: str, html_body: str, mode: str = "send",
-             images: dict | None = None) -> None:
-        """images: {content_id: (bytes, mime)} referenced in the html as src="cid:content_id"."""
+             images: dict | None = None, files: dict | None = None) -> None:
+        """files: {filename: bytes} attached to the mail. images: {content_id: (bytes, mime)} referenced in the html as src="cid:content_id"."""
         fut: Future = Future()
-        self._q.put((fut, (to, cc, subject, html_body, mode, images)))
+        self._q.put((fut, (to, cc, subject, html_body, mode, images, files)))
         fut.result(timeout=180)
 
 
@@ -86,7 +91,7 @@ class SmtpSender:
         self.user, self.password, self.from_addr = user, password, from_addr
 
     def send(self, to: list[str], cc: list[str], subject: str, html_body: str, mode: str = "send",
-             images: dict | None = None) -> None:
+             images: dict | None = None, files: dict | None = None) -> None:
         if mode != "send":
             raise RuntimeError("SMTP backend cannot save drafts; use send mode")
         msg = EmailMessage()
@@ -100,6 +105,8 @@ class SmtpSender:
         for cid, (data, mime) in (images or {}).items():
             maintype, subtype = mime.split("/")
             msg.get_payload()[1].add_related(data, maintype, subtype, cid=f"<{cid}>")
+        for fname, data in (files or {}).items():
+            msg.add_attachment(data, maintype="text", subtype="html", filename=fname)
         ctx = ssl.create_default_context()
         if self.security == "ssl":
             s = smtplib.SMTP_SSL(self.host, self.port, context=ctx, timeout=60)

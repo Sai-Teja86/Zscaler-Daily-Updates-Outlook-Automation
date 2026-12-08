@@ -7,6 +7,7 @@ import dataclasses
 import html
 import io
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -309,7 +310,8 @@ def mail_images(settings: dict) -> dict:
     return {"zslogo": lg} if lg else {}
 
 
-def render(d: Digest, settings: dict, now: datetime | None = None, show_reasons: bool = False, web: bool = False) -> str:
+def render(d: Digest, settings: dict, now: datetime | None = None, show_reasons: bool = False, web: bool = False,
+           attached: str = "") -> str:
     now = now or datetime.now(timezone.utc)
     cust = d.cust
     shim = z.Customer(cust["name"], primary_cloud(cust), cust["emails"])
@@ -318,7 +320,15 @@ def render(d: Digest, settings: dict, now: datetime | None = None, show_reasons:
     return z.render_digest(shim, now, ZoneInfo(settings.get("display_timezone", "UTC")), d.updates, d.active, d.cloud,
                            enabled, cfg, tenant_label=", ".join(cust["clouds"]), show_reasons=show_reasons, web=web,
                            logo_src=(f"data:{settings['logo_mime']};base64,{settings['logo_b64']}" if web else "cid:zslogo") if logo_of(settings) else "",
-                           logo_dark=settings.get("logo_dark") == "1", clouds=cust["clouds"], logo_size=logo_size(settings))
+                           logo_dark=settings.get("logo_dark") == "1", clouds=cust["clouds"], logo_size=logo_size(settings), attached=attached)
+
+
+def compose(d: Digest, settings: dict) -> tuple[str, dict]:
+    """Mail body plus the attached tabbed page (same as Preview)."""
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", d.cust["name"]).strip("-") or "customer"
+    name = f"Zscaler-Update-{slug}-{datetime.now():%Y-%m-%d}.html"
+    page = render(d, settings, web=True)
+    return render(d, settings, attached=name), {name: page.encode("utf-8")}
 
 
 def subject_of(d: Digest, settings: dict, now: datetime | None = None) -> str:
@@ -337,10 +347,10 @@ def send_test(cust: dict, to: str, settings: dict) -> str:
     """Send the customer's digest (last N hours, ignoring state) to one test address. Does not touch state."""
     sender = senders.make_sender(settings)
     d = build(cust, settings, ignore_state=True)
-    body, subject = render(d, settings), "[TEST] " + subject_of(d, settings)
+    (body, files), subject = compose(d, settings), "[TEST] " + subject_of(d, settings)
     mode = settings.get("send_mode", "draft")
     try:
-        sender.send([to], [], subject, body, mode, mail_images(settings))
+        sender.send([to], [], subject, body, mode, mail_images(settings), files)
         db.log_sent(None, cust, subject, [to], [], mode, "ok", "", d.total, True, body, render(d, settings, web=True))
     except Exception as e:  # noqa: BLE001
         db.log_sent(None, cust, subject, [to], [], mode, "failed", str(e), d.total, True, body, render(d, settings, web=True))
@@ -389,13 +399,13 @@ def run_all(trigger: str = "manual", only_ids: list[int] | None = None) -> int |
                     note(f"{cust['name']}: no updates, nothing sent")
                     skipped += 1
                     continue
-                body, subject = render(d, settings), subject_of(d, settings)
+                (body, files), subject = compose(d, settings), subject_of(d, settings)
                 to = cust["emails"]
                 cc = list(dict.fromkeys(cust["cc"] + _addrs(settings.get("global_cc", ""))))
                 if sender is None:
                     sender = senders.make_sender(settings)
                 try:
-                    sender.send(to, cc, subject, body, mode, mail_images(settings))
+                    sender.send(to, cc, subject, body, mode, mail_images(settings), files)
                 except Exception as e:  # noqa: BLE001
                     db.log_sent(run_id, cust, subject, to, cc, mode, "failed", str(e), d.total, False, body, render(d, settings, web=True))
                     db.save_seen(cust["id"], d.rest_seen)  # picked items stay unseen: retried next run

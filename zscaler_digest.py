@@ -379,7 +379,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                   active: list[Item], cloud: dict | None, enabled: list[str], cfg: dict,
                   tenant_label: str | None = None, show_reasons: bool = False, web: bool = False,
                   logo_src: str = "", logo_dark: bool = False, clouds: list[str] | None = None,
-                  logo_size: tuple[int, int] = (120, 0)) -> str:
+                  logo_size: tuple[int, int] = (120, 0), attached: str = "") -> str:
     """web=True: browser view. Tiles scroll to their section and stay pinned while scrolling.
     Outlook cannot do either, so the email (web=False) opens the Zscaler Trust pages instead."""
     tlabel = tenant_label or cust.tenant
@@ -404,6 +404,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     active_html = ""   # in-progress posts are listed inside their own module section
     multi = len(cl_all) > 1
     mod_ix = {k: n for n, k in enumerate(enabled)}
+    printed: dict[str, str] = {}
 
     def view(updates, active, cloud, cl_order, pid, margin_top):
         active_by: dict[str, list] = {}
@@ -431,12 +432,12 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<span style="font-size:10px;">{label}</span></label></td>')
             else:
                 tiles.append(
-                    f'<td align="center" bgcolor="{tile_colour}" style="padding:10px 6px;border:3px solid #ffffff;">'
-                    f'<a href="#sec{key.replace("_", "")}" style="color:#ffffff;text-decoration:none;{font}">'
-                    f'<span style="font-size:13px;font-weight:bold;">{name}</span><br>'
-                    f'<span style="font-size:11px;">{label}</span></a></td>')
-        # email: 4 tiles per row; web: one compact row that stays pinned
-        per_row = len(tiles) or 1 if web else 4
+                    f'<td align="center" bgcolor="{tile_colour}" style="padding:7px 2px;border:2px solid #ffffff;">'
+                    f'<a href="#sec{key.replace("_", "")}{pid}" style="color:#ffffff;text-decoration:none;{font}">'
+                    f'<span style="font-size:11px;font-weight:bold;">{name}</span><br>'
+                    f'<span style="font-size:10px;">{label}</span></a></td>')
+        # one compact row in both views
+        per_row = len(tiles) or 1
         tile_rows = "".join("<tr>" + "".join(tiles[i:i + per_row]) + "</tr>" for i in range(0, len(tiles), per_row))
 
 
@@ -459,6 +460,14 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f' <span style="font-size:11px;color:#777;">{n} item{"s" if n != 1 else ""}</span></div>')
 
         def card(it, note, colour):
+            mark = ""
+            if not web:
+                if it.key in printed:
+                    return (f'<div style="margin:10px 0;padding:8px 12px;border:1px solid #e0e0e0;border-left:4px solid {colour};'
+                            f'{font}font-size:12px;"><b>{html.escape(it.title)}</b><br>Same notice as shown for another cloud above. '
+                            f'<a href="#{printed[it.key]}" style="color:#1565C0;">Read it</a></div>')
+                printed[it.key] = f"post{len(printed)}"
+                mark = f'<a name="{printed[it.key]}" id="{printed[it.key]}"></a>'
             when = []
             if it.start:
                 when.append(f"<b>Start:</b> {fmt_dt(it.start, tz)}")
@@ -469,7 +478,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             # nothing in the digest leads outside: links in the post text become plain text
             body_c = re.sub(r"(?is)<a\b[^>]*>(.*?)</a>", r"\1", clean_body(it.body_html))
             title_h = html.escape(it.title)
-            return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
+            return mark + (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
                     f'border-left:4px solid {colour};"><tr><td style="padding:10px 12px;{font}font-size:13px;">'
                     f'<div style="font-size:14px;font-weight:bold;margin-bottom:4px;color:#212121;">{title_h}</div>'
                     f'<div style="margin-bottom:6px;">{status_badge(it.status)} '
@@ -504,7 +513,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             if web:
                 head = f'<div id="sec-{key}{pid}" class="sec s-{key}">{head}'  # closed after the body below
             else:
-                head = f'<a name="sec{key.replace("_", "")}" id="sec{key.replace("_", "")}"></a>{head}'
+                head = f'<a name="sec{key.replace("_", "")}{pid}" id="sec{key.replace("_", "")}{pid}"></a>{head}'
             if key == "cloud_status":
                 if cloud is None:
                     body = '<p style="color:#666;">Cloud status could not be retrieved this run.</p>'
@@ -576,15 +585,43 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                        f'border-bottom:1px solid #e0e0e0;box-shadow:0 2px 6px rgba(0,0,0,.08);">'
                        f'<table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">{tile_rows}</table></div>'
                        f'<div class="content" style="padding:0 20px 10px;">{sec_joined}</div></div>')
+    mail_mid = ""
     if not web:
-        cloud_chips = ""
-        sec_html = [sec_joined]
+        def tile_table(rows):
+            return f'<table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">{rows}</table>'
+
+        def pills(current):
+            out = []
+            for n, nm in enumerate(clouds):
+                on = n == current
+                out.append(f'<td bgcolor="{"#0B3D91" if on else "#ffffff"}" style="padding:4px 10px;border:2px solid '
+                           f'{"#FFB300" if on else "#90A4AE"};{font}font-size:12px;font-weight:bold;">'
+                           f'<a href="#cl{n}" style="color:{"#ffffff" if on else "#37474F"};text-decoration:none;">'
+                           f'{html.escape(nm)}</a></td><td width="6">&nbsp;</td>')
+            return f'<table cellpadding="0" cellspacing="0"><tr>{"".join(out)}</tr></table>'
+
+        if multi:
+            printed.clear()
+            blocks = []
+            for i, nm in enumerate(clouds):
+                u, act, cl = only(cl_all[i])
+                tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
+                blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
+                              f'<div style="margin:{26 if i else 4}px 0 4px;{font}font-size:11px;color:#607D8B;">&#9729; Choose a cloud, '
+                              f'then a module &nbsp; <a href="#top" style="color:#1565C0;">&#9650; Top</a></div>'
+                              f'{pills(i)}{tile_table(tr)}{sc}')
+            body_mail = "".join(blocks)
+        else:
+            body_mail = tile_table(tile_rows) + sec_joined
+        note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
+                f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if attached else ""
+        mail_mid = f'<tr><td style="padding:4px 14px 10px;">{note}{body_mail}</td></tr>'
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  "Click a module tile to jump to its section below.")
+                  "Click a cloud or a module to jump to it.")
     if web:
         return f"""<html><head><meta charset="utf-8"><style>html{{scroll-behavior:smooth}}{web_css}</style></head>
 <body style="margin:0;padding:0;background:#f4f6f8;">
@@ -618,8 +655,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
   <p style="margin:0 0 10px;">Here is your daily summary from the Zscaler Trust portal for <b>{html.escape(tlabel)}</b>.
   <b>{summary}.</b> {click_hint}</p>
 </td></tr>
-{cloud_chips}<tr><td style="padding:4px 14px;"><table width="100%" cellpadding="0" cellspacing="0">{tile_rows}</table></td></tr>
-<tr><td style="padding:0 20px 10px;">{sec_joined}</td></tr>
+{mail_mid}
 <tr><td bgcolor="#fafafa" style="padding:14px 20px;{font}font-size:11px;color:#777;border-top:1px solid #e0e0e0;">
   Regards,<br><b>{sig}</b><br><br>
   Source: Zscaler Trust portal.
