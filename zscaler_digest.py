@@ -436,8 +436,8 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<a href="#sec{key.replace("_", "")}{pid}" style="color:#ffffff;text-decoration:none;{font}">'
                     f'<span style="font-size:11px;font-weight:bold;">{name}</span><br>'
                     f'<span style="font-size:10px;">{label}</span></a></td>')
-        # one compact row in both views
-        per_row = len(tiles) or 1
+        # mail: one compact row; browser view: a vertical menu on the left
+        per_row = 1 if web else (len(tiles) or 1)
         tile_rows = "".join("<tr>" + "".join(tiles[i:i + per_row]) + "</tr>" for i in range(0, len(tiles), per_row))
 
 
@@ -554,7 +554,11 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     mod_radios = "".join(f'<input type="radio" name="mk" id="mk{i}" class="clr"{" checked" if i == 0 else ""}>' for i in range(len(enabled)))
     mod_rules = [f'#mk{i}:checked~.bar td:has(>label[for="mk{i}"]){{border-color:#FFB300!important}}' for i in range(len(enabled))]
     base_css = (".clr{position:absolute;opacity:0;pointer-events:none}.pane,.sec{display:none}"
-                ".clb{display:inline-block;margin:2px 6px 2px 0;padding:4px 12px;border:1px solid #90A4AE;border-radius:14px;"
+                ".wrap{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start}"
+                ".bar{position:sticky;top:0;max-height:100vh;overflow:auto;box-sizing:border-box;padding:10px;background:#f7f9fc;"
+                "border-right:1px solid #e0e0e0}.content{padding:6px 24px 16px;min-width:0;overflow-x:auto}"
+                "@media(max-width:640px){.wrap{display:block}.bar{position:static;max-height:none}}"
+                ".clb{display:block;margin:0 0 5px;padding:6px 10px;border:1px solid #90A4AE;border-radius:6px;word-break:break-all;"
                 "font:600 12px Segoe UI,Arial,sans-serif;color:#37474F;background:#ffffff;cursor:pointer}.clb:hover{border-color:#0B3D91}")
     if web and multi:
         names = list(clouds)
@@ -570,21 +574,19 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                          f"#cl{i}:checked~.bar label[for=cl{i}]{{background:#0B3D91;color:#ffffff;border-color:#0B3D91;box-shadow:0 0 0 2px #FFB300}}")
             rules += [f"#cl{i}:checked~#mk{m}:checked~.content .p{i} .s-{k}{{display:block}}" for m, k in enumerate(enabled)]
         web_css = base_css + "".join(rules) + "".join(mod_rules)
-        web_mid = (f'<div>{"".join(radios)}{mod_radios}'
-                   f'<div class="bar" style="position:sticky;top:0;z-index:10;background:#ffffff;padding:6px 14px 4px;'
-                   f'border-bottom:1px solid #e0e0e0;box-shadow:0 2px 6px rgba(0,0,0,.08);">'
-                   f'<div style="margin-bottom:4px;font:11px Segoe UI,Arial,sans-serif;color:#607D8B;">&#9729; Choose a cloud, then a module</div>'
-                   f'<div>{"".join(labels)}</div>{"".join(bars)}</div>'
-                   f'<div class="content" style="padding:0 20px 10px;">{"".join(bodies)}</div></div>')
+        web_mid = (f'<div class="wrap">{"".join(radios)}{mod_radios}'
+                   f'<div class="bar">'
+                   f'<div style="margin-bottom:4px;font:11px Segoe UI,Arial,sans-serif;color:#607D8B;">&#9729; Cloud, then module</div>'
+                   f'<div style="margin-bottom:8px;">{"".join(labels)}</div>{"".join(bars)}</div>'
+                   f'<div class="content">{"".join(bodies)}</div></div>')
         tile_rows = ""
     else:
         tile_rows, sec_joined = view(updates, active, cloud, cl_all, "", 0)
         if web:
             web_css = base_css + "".join(f"#mk{m}:checked~.content .s-{k}{{display:block}}" for m, k in enumerate(enabled)) + "".join(mod_rules)
-            web_mid = (f'<div>{mod_radios}<div class="bar" style="position:sticky;top:0;z-index:10;background:#ffffff;padding:4px 14px;'
-                       f'border-bottom:1px solid #e0e0e0;box-shadow:0 2px 6px rgba(0,0,0,.08);">'
+            web_mid = (f'<div class="wrap">{mod_radios}<div class="bar">'
                        f'<table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">{tile_rows}</table></div>'
-                       f'<div class="content" style="padding:0 20px 10px;">{sec_joined}</div></div>')
+                       f'<div class="content">{sec_joined}</div></div>')
     mail_mid = ""
     if not web:
         def tile_table(rows):
@@ -624,9 +626,9 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                   "Click a cloud or a module to jump to it.")
     if web:
         return f"""<html><head><meta charset="utf-8"><style>html{{scroll-behavior:smooth}}{web_css}</style></head>
-<body style="margin:0;padding:0;background:#f4f6f8;">
+<body style="margin:0;padding:0;background:#ffffff;">
 <a name="top" id="top"></a>
-<div style="max-width:760px;margin:16px auto;background:#ffffff;border:1px solid #e0e0e0;">
+<div style="background:#ffffff;">
 <div style="background:{hdr_bg};{hdr_border}padding:18px 20px;{font}color:{hdr_fg};">
   {hdr}
 </div>
