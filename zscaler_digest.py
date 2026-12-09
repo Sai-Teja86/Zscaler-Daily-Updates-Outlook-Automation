@@ -405,7 +405,6 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     multi = len(cl_all) > 1
     mod_ix = {k: n for n, k in enumerate(enabled)}
     printed: dict[str, str] = {}
-    meta: dict[str, tuple] = {}   # mail: menu entries and section html of each cloud pane
 
     def view(updates, active, cloud, cl_order, pid, margin_top):
         active_by: dict[str, list] = {}
@@ -413,7 +412,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             active_by.setdefault(a.section, []).append(a)
 
         # --- navigation tiles (each opens that module on trust.zscaler.com) ---
-        tiles, entries_menu = [], []
+        tiles = []
         for key in enabled:
             name, colour = SECTIONS[key]
             if key == "cloud_status":
@@ -425,7 +424,6 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                 ongoing = len(active_by.get(key, []))
                 label = f"{cnt} new" if cnt else (f"{ongoing} in progress" if ongoing else "No updates")
                 tile_colour = colour if (cnt or ongoing) else "#9E9E9E"
-            entries_menu.append((key, name, tile_colour, label))
             if web:
                 tiles.append(
                     f'<td align="center" bgcolor="{tile_colour}" style="padding:7px 4px;border:2px solid #ffffff;">'
@@ -438,7 +436,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<a href="#sec{key.replace("_", "")}{pid}" style="color:#ffffff;text-decoration:none;{font}">'
                     f'<span style="font-size:11px;font-weight:bold;">{name}</span><br>'
                     f'<span style="font-size:10px;">{label}</span></a></td>')
-        # mail: menu is built from entries_menu; browser view: a vertical menu on the left
+        # mail: one compact row; browser view: a vertical menu on the left
         per_row = 1 if web else (len(tiles) or 1)
         tile_rows = "".join("<tr>" + "".join(tiles[i:i + per_row]) + "</tr>" for i in range(0, len(tiles), per_row))
 
@@ -465,7 +463,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             mark = ""
             if not web:
                 if it.key in printed:
-                    return (f'<!--c200--><div style="margin:10px 0;padding:8px 12px;border:1px solid #e0e0e0;border-left:4px solid {colour};'
+                    return (f'<div style="margin:10px 0;padding:8px 12px;border:1px solid #e0e0e0;border-left:4px solid {colour};'
                             f'{font}font-size:12px;"><b>{html.escape(it.title)}</b><br>Same notice as shown for another cloud above. '
                             f'<a href="#{printed[it.key]}" style="color:#1565C0;">Read it</a></div>')
                 printed[it.key] = f"post{len(printed)}"
@@ -480,7 +478,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             # nothing in the digest leads outside: links in the post text become plain text
             body_c = re.sub(r"(?is)<a\b[^>]*>(.*?)</a>", r"\1", clean_body(it.body_html))
             title_h = html.escape(it.title)
-            return ("" if web else f"<!--c{len(body_c)}-->") + mark + (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
+            return mark + (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border:1px solid #e0e0e0;'
                     f'border-left:4px solid {colour};"><tr><td style="padding:10px 12px;{font}font-size:13px;">'
                     f'<div style="font-size:14px;font-weight:bold;margin-bottom:4px;color:#212121;">{title_h}</div>'
                     f'<div style="margin-bottom:6px;">{status_badge(it.status)} '
@@ -536,11 +534,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                         body += cloud_bar(glabel, len(gentries)) + "".join(card(it, note, colour) for it, note in gentries)
             if key != "cloud_status":
                 body += ongoing_block(key)
-            if web:
-                sec_html.append(f'{head}<div style="{font}font-size:13px;padding:4px 2px;">{body}</div></div>')
-            else:   # no wrapper: the section is cut into table rows at the card markers
-                sec_html.append(f'{head}{body}')
-        meta[pid] = (entries_menu, sec_html)
+            sec_html.append(f'{head}<div style="{font}font-size:13px;padding:4px 2px;">{body}</div>' + ('</div>' if web else ''))
         return tile_rows, "".join(sec_html)
 
     def only(sel):
@@ -595,77 +589,41 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                        f'<div class="content">{sec_joined}</div></div>')
     mail_mid = ""
     if not web:
-        names = list(clouds or [])
+        def tile_table(rows):
+            return f'<table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">{rows}</table>'
 
-        def menu_cell(text, href, bg, fg, edge):
-            return (f'<tr><td bgcolor="{bg}" style="padding:5px 8px;border-left:5px solid {edge};border-bottom:3px solid #ffffff;'
-                    f'{font}font-size:11px;"><a href="#{href}" style="color:{fg};text-decoration:none;">{text}</a></td></tr>')
-
-        def rail(pane, pid, key):
-            """Left menu with the cloud and module being read highlighted. Repeated down the mail: Outlook cannot pin it."""
-            rows = ""
-            if multi:
-                for n, nm in enumerate(names):
-                    on = n == pane
-                    rows += menu_cell(f"<b>{html.escape(nm)}</b>", f"cl{n}", "#0B3D91" if on else "#eef1f5",
-                                      "#ffffff" if on else "#37474F", "#FFB300" if on else "#eef1f5")
-                rows += '<tr><td style="height:6px;font-size:4px;">&nbsp;</td></tr>'
-            for k, name, colour, label in meta[pid][0]:
-                on = k == key
-                rows += menu_cell(f'<b>{name}</b><br><span style="font-size:10px;">{label}</span>', f'sec{k.replace("_", "")}{pid}',
-                                  colour if on else "#f4f6f8", "#ffffff" if on else "#37474F", "#FFB300" if on else colour)
-            rows += menu_cell("&#9650; Top", "top", "#ffffff", "#1565C0", "#ffffff")
-            return f'<table width="100%" cellpadding="0" cellspacing="0">{rows}</table>'
-
-        def pane_rows(pane, pid):
-            out, quiet, quiet_key = "", "", ""
-
-            def row(key, content):
-                return (f'<tr><td width="185" valign="top" style="padding:8px 8px 8px 10px;">{rail(pane, pid, key)}</td>'
-                        f'<td valign="top" style="padding:8px 14px 8px 4px;{font}font-size:13px;">{content}</td></tr>')
-
-            for (key, *_), sec in zip(meta[pid][0], meta[pid][1]):
-                parts = re.split(r"<!--c(\d+)-->", sec)
-                groups, cur, size = [], parts[0], 0
-                for n, chunk in zip(parts[1::2], parts[2::2]):
-                    if size > 1500:   # enough content since the last menu: start a new row with a new menu
-                        groups.append(cur)
-                        cur, size = "", 0
-                    cur += chunk
-                    size += int(n) + 300
-                groups.append(cur)
-                if multi and key == meta[pid][0][0][0]:
-                    groups[0] = f'<a name="cl{pane}" id="cl{pane}"></a>' + groups[0]
-                if len(parts) == 1:   # no posts: stack such short sections beside one menu instead of a menu each
-                    quiet_key = quiet_key or key
-                    quiet += groups[0]
-                    continue
-                if quiet:
-                    out += row(quiet_key, quiet)
-                    quiet, quiet_key = "", ""
-                out += "".join(row(key, g) for g in groups)
-            if quiet:
-                out += row(quiet_key, quiet)
-            return out
+        def pills(current):
+            out = []
+            for n, nm in enumerate(clouds):
+                on = n == current
+                out.append(f'<td bgcolor="{"#0B3D91" if on else "#ffffff"}" style="padding:4px 10px;border:2px solid '
+                           f'{"#FFB300" if on else "#90A4AE"};{font}font-size:12px;font-weight:bold;">'
+                           f'<a href="#cl{n}" style="color:{"#ffffff" if on else "#37474F"};text-decoration:none;">'
+                           f'{html.escape(nm)}</a></td><td width="6">&nbsp;</td>')
+            return f'<table cellpadding="0" cellspacing="0"><tr>{"".join(out)}</tr></table>'
 
         if multi:
             printed.clear()
-            body_rows = ""
-            for i in range(len(names)):
+            blocks = []
+            for i, nm in enumerate(clouds):
                 u, act, cl = only(cl_all[i])
-                view(u, act, cl, [cl_all[i]], str(i), 0)
-                body_rows += pane_rows(i, str(i))
+                tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
+                blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
+                              f'<div style="margin:{26 if i else 4}px 0 4px;{font}font-size:11px;color:#607D8B;">&#9729; Choose a cloud, '
+                              f'then a module &nbsp; <a href="#top" style="color:#1565C0;">&#9650; Top</a></div>'
+                              f'{pills(i)}{tile_table(tr)}{sc}')
+            body_mail = "".join(blocks)
         else:
-            body_rows = pane_rows(0, "")
-        note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 6px 4px;">'
+            body_mail = tile_table(tile_rows) + sec_joined
+        note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
                 f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if attached else ""
-        mail_mid = (f'<tr><td>{note}<table width="100%" cellpadding="0" cellspacing="0">{body_rows}</table></td></tr>')
+        mail_mid = f'<tr><td style="padding:4px 14px 10px;">{note}{body_mail}</td></tr>'
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  "Use the menu on the left to jump to a cloud or module.")
+                  "Click a cloud or a module to jump to it.")
     if web:
         return f"""<html><head><meta charset="utf-8"><style>html{{scroll-behavior:smooth}}{web_css}</style></head>
 <body style="margin:0;padding:0;background:#ffffff;">
@@ -690,7 +648,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 <body style="margin:0;padding:0;background:#f4f6f8;">
 <a name="top" id="top"></a>
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f6f8"><tr><td align="center" style="padding:16px 8px;">
-<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="border:1px solid #e0e0e0;">
+<table width="760" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:760px;border:1px solid #e0e0e0;">
 <tr><td bgcolor="{hdr_bg}" style="{hdr_border}padding:18px 20px;{font}color:{hdr_fg};">
   {hdr}
 </td></tr>
