@@ -389,7 +389,7 @@ def customer_preview(request: Request, cid: int, mode: str = "next", user: dict 
         raise HTTPException(404)
     s = db.get_settings()
     d = engine.build(cust, s, ignore_state=(mode == "window"))
-    body = engine.render(d, s, show_reasons=True, web=True)
+    body = engine.render(d, s, show_reasons=True)
     rows = engine.explain(cust)
     return render(request, "preview.html", user, cust=cust, digest=d, body=_srcdoc(body), rows=rows, mode=mode,
                   subject=engine.subject_of(d, s))
