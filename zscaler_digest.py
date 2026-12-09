@@ -603,18 +603,22 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             return f'<table cellpadding="0" cellspacing="0"><tr>{"".join(out)}</tr></table>'
 
         if multi:
+            top_rows, _x = view(updates, active, cloud, cl_all, "", 0)  # one tile row for the whole digest
             printed.clear()
-            menu, blocks = [], []
+            blocks, per = [], []
             for i, nm in enumerate(clouds):
                 u, act, cl = only(cl_all[i])
                 tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
-                menu.append(f'<div style="margin:8px 0 2px;">{pills(i)}</div>{tile_table(tr)}')
+                per.append((u, act))
                 blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
                               f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{26 if i else 6}px 0 0;"><tr>'
                               f'<td bgcolor="#37474F" style="padding:7px 12px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
                               f'&#9729; {html.escape(nm)}</td></tr></table>{sc}')
-            body_mail = (f'<div style="{font}font-size:11px;color:#607D8B;margin-bottom:2px;">Menu: pick a cloud, then a module</div>'
-                         + "".join(menu) + "".join(blocks))
+            for k in enabled:  # a tile jumps to the first cloud that has something in that module
+                at = next((i for i, (u, act) in enumerate(per) if u.get(k) or any(x.section == k for x in act)), 0)
+                top_rows = top_rows.replace(f'href="#sec{k.replace("_", "")}"', f'href="#sec{k.replace("_", "")}{at}"')
+            body_mail = (f'<div style="{font}font-size:11px;color:#607D8B;margin-bottom:4px;">&#9729; Choose a cloud, then a module</div>'
+                         f'{pills(0)}<div style="height:6px;"></div>{tile_table(top_rows)}' + "".join(blocks))
         else:
             body_mail = tile_table(tile_rows) + sec_joined
         note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
