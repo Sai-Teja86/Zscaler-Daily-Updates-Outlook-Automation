@@ -531,7 +531,7 @@ def _srcdoc(html_body: str) -> str:
     lg = db.get_settings()
     if lg.get("logo_b64") and "cid:zslogo" in html_body:   # mails carry the logo as an attachment; show it inline here
         html_body = html_body.replace("cid:zslogo", f"data:{lg['logo_mime']};base64,{lg['logo_b64']}")
-    return html_body.replace("<head>", '<head><base href="about:srcdoc" target="_blank">', 1)
+    return html_body.replace("<head>", '<head><base href="about:srcdoc">', 1)
 
 
 @app.get("/history", response_class=HTMLResponse)
