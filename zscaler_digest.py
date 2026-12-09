@@ -504,8 +504,8 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
         sec_html = []
         for key in enabled:
             name, colour = SECTIONS[key]
-            right = "" if web else (f'<a href="#top" style="color:#ffffff;font-size:11px;{font}text-decoration:none;">'
-                                    f'&#9650; Back to top</a>')
+            right = "" if web else (f'<a href="#top" style="background:#ffffff;color:{colour};font-size:11px;font-weight:bold;{font}text-decoration:none;'
+                                    f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a>')
             head = (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:{4 if web else 22}px;"><tr>'
                     f'<td bgcolor="{colour}" style="padding:8px 12px;{font}color:#ffffff;font-size:15px;font-weight:bold;">{name}</td>'
                     f'<td bgcolor="{colour}" align="right" style="padding:8px 12px;">{right}</td>'
@@ -604,15 +604,17 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 
         if multi:
             printed.clear()
-            blocks = []
+            menu, blocks = [], []
             for i, nm in enumerate(clouds):
                 u, act, cl = only(cl_all[i])
                 tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
+                menu.append(f'<div style="margin:8px 0 2px;">{pills(i)}</div>{tile_table(tr)}')
                 blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
-                              f'<div style="margin:{26 if i else 4}px 0 4px;{font}font-size:11px;color:#607D8B;">&#9729; Choose a cloud, '
-                              f'then a module &nbsp; <a href="#top" style="color:#1565C0;">&#9650; Top</a></div>'
-                              f'{pills(i)}{tile_table(tr)}{sc}')
-            body_mail = "".join(blocks)
+                              f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{26 if i else 6}px 0 0;"><tr>'
+                              f'<td bgcolor="#37474F" style="padding:7px 12px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
+                              f'&#9729; {html.escape(nm)}</td></tr></table>{sc}')
+            body_mail = (f'<div style="{font}font-size:11px;color:#607D8B;margin-bottom:2px;">Menu: pick a cloud, then a module</div>'
+                         + "".join(menu) + "".join(blocks))
         else:
             body_mail = tile_table(tile_rows) + sec_joined
         note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
