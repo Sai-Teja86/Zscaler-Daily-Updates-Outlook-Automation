@@ -230,26 +230,52 @@ def dashboard(request: Request, user: dict = Depends(current_user)):
 def schedule_page(request: Request, user: dict = Depends(current_user)):
     s = db.get_settings()
     return render(request, "schedule.html", user, next_run=engine.next_run(s), interval=engine.interval_min(s),
-                  last_check=s.get("last_check_at"), runs=db.recent_runs(15))
+                  last_check=s.get("last_check_at"), runs=db.recent_runs(15),
+                  times=", ".join(f"{h:02d}:{m:02d}" for h, m in engine.daily_times(s)), days=engine.daily_days(s),
+                  tzname=s.get("display_timezone", "UTC"), last_daily=s.get("last_daily_run", ""))
 
 
 @app.post("/schedule/save")
-def schedule_save(request: Request, schedule_enabled: str = Form(""), interval: str = Form("10"), csrf: str = Form(""),
+def schedule_save(request: Request, schedule_enabled: str = Form(""), schedule_kind: str = Form("interval"),
+                  interval: str = Form("10"), times: str = Form("09:00"), days: list[str] = Form([]), csrf: str = Form(""),
                   user: dict = Depends(admin_user)):
     check_csrf(request, csrf)
-    try:
-        n = int(interval)
-        if not 5 <= n <= 1440:
-            raise ValueError
-    except ValueError:
-        flash(request, "Check interval must be 5 to 1440 minutes.", "err")
-        return RedirectResponse("/schedule", status_code=303)
+    old = db.get_settings()
     on = "1" if schedule_enabled == "on" else "0"
-    vals = {"schedule_enabled": on, "schedule_interval_min": str(n)}
-    if on == "1" and db.get_settings().get("schedule_enabled") != "1":
-        vals["last_check_at"] = ""   # first check right away
+    kind = "daily" if schedule_kind == "daily" else "interval"
+    vals = {"schedule_enabled": on, "schedule_kind": kind}
+    if kind == "daily":
+        parts = [p.strip() for p in times.replace(";", ",").split(",") if p.strip()]
+        if not parts or not all(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", p) for p in parts):
+            flash(request, "Times must look like 09:00 (24-hour), separated by commas.", "err")
+            return RedirectResponse("/schedule", status_code=303)
+        dset = sorted({d for d in days if d in "0123456" and d})
+        if not dset:
+            flash(request, "Pick at least one day.", "err")
+            return RedirectResponse("/schedule", status_code=303)
+        vals["schedule_times"] = ", ".join(f"{int(p.split(':')[0]):02d}:{p.split(':')[1]}" for p in sorted(set(parts), key=lambda x: (int(x.split(':')[0]), x)))
+        vals["schedule_days"] = ",".join(dset)
+        changed = (on != old.get("schedule_enabled") or old.get("schedule_kind") != "daily"
+                   or vals["schedule_times"] != old.get("schedule_times") or vals["schedule_days"] != old.get("schedule_days"))
+        if on == "1" and changed:   # do not fire for a slot that already passed before this save
+            slot = engine.latest_slot({**old, **vals})
+            vals["last_daily_run"] = f"{slot:%Y-%m-%d %H:%M}" if slot else ""
+        msg = (f"Daily schedule is on: {vals['schedule_times']} ({old.get('display_timezone', 'UTC')}), "
+               f"next run {engine.next_daily({**old, **vals}):%a %d %b %H:%M}." if on == "1" else "Schedule is off.")
+    else:
+        try:
+            n = int(interval)
+            if not 5 <= n <= 1440:
+                raise ValueError
+        except ValueError:
+            flash(request, "Check interval must be 5 to 1440 minutes.", "err")
+            return RedirectResponse("/schedule", status_code=303)
+        vals["schedule_interval_min"] = str(n)
+        if on == "1" and (old.get("schedule_enabled") != "1" or old.get("schedule_kind") == "daily"):
+            vals["last_check_at"] = ""   # first check right away
+        msg = f"Watcher is on: checking every {n} min." if on == "1" else "Watcher is off."
     db.set_settings(vals)
-    flash(request, f"Watcher is on: checking every {n} min." if on == "1" else "Watcher is off.")
+    flash(request, msg)
     return RedirectResponse("/schedule", status_code=303)
 
 

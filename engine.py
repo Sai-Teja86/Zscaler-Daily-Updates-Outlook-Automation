@@ -461,10 +461,77 @@ def _last_check(settings: dict) -> datetime | None:
         return None
 
 
+def _tz(settings: dict) -> ZoneInfo:
+    try:
+        return ZoneInfo(settings.get("display_timezone") or "UTC")
+    except Exception:  # noqa: BLE001
+        return ZoneInfo("UTC")
+
+
+def daily_times(settings: dict) -> list[tuple[int, int]]:
+    out = set()
+    for part in (settings.get("schedule_times") or "09:00").replace(";", ",").split(","):
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", part)
+        if m and int(m[1]) < 24 and int(m[2]) < 60:
+            out.add((int(m[1]), int(m[2])))
+    return sorted(out) or [(9, 0)]
+
+
+def daily_days(settings: dict) -> set[int]:
+    d = {int(x) for x in (settings.get("schedule_days") or "").split(",") if x.strip() in "0123456" and x.strip()}
+    return d or set(range(7))
+
+
+def latest_slot(settings: dict, now: datetime | None = None) -> datetime | None:
+    """Most recent scheduled time that has already passed (local timezone), or None."""
+    tz = _tz(settings)
+    now = (now or datetime.now(timezone.utc)).astimezone(tz)
+    days, times = daily_days(settings), daily_times(settings)
+    for back in range(8):
+        day = now.date() - timedelta(days=back)
+        if day.weekday() not in days:
+            continue
+        for h, m in reversed(times):
+            slot = datetime(day.year, day.month, day.day, h, m, tzinfo=tz)
+            if slot <= now:
+                return slot
+    return None
+
+
+def daily_due(settings: dict, now: datetime | None = None) -> str | None:
+    """Key of a scheduled slot that has passed and not been run yet (catches up after downtime within the same day)."""
+    slot = latest_slot(settings, now)
+    if slot is None:
+        return None
+    tz = _tz(settings)
+    now_l = (now or datetime.now(timezone.utc)).astimezone(tz)
+    if slot.date() != now_l.date():
+        return None   # a slot missed on an earlier day is not replayed
+    key = f"{slot:%Y-%m-%d %H:%M}"
+    return key if key > (settings.get("last_daily_run") or "") else None
+
+
+def next_daily(settings: dict, now: datetime | None = None) -> datetime:
+    tz = _tz(settings)
+    now_l = (now or datetime.now(timezone.utc)).astimezone(tz)
+    days, times = daily_days(settings), daily_times(settings)
+    for ahead in range(8):
+        day = now_l.date() + timedelta(days=ahead)
+        if day.weekday() not in days:
+            continue
+        for h, m in times:
+            slot = datetime(day.year, day.month, day.day, h, m, tzinfo=tz)
+            if slot > now_l:
+                return slot
+    return now_l
+
+
 def next_run(settings: dict) -> datetime | None:
-    """Next watcher check, or None when the schedule is off."""
+    """Next scheduled run, or None when the schedule is off."""
     if settings.get("schedule_enabled") != "1":
         return None
+    if settings.get("schedule_kind") == "daily":
+        return next_daily(settings)
     last = _last_check(settings)
     now = datetime.now(timezone.utc)
     return now if last is None else max(now, last + timedelta(minutes=interval_min(settings)))
@@ -548,7 +615,13 @@ def _scheduler_loop() -> None:
     while True:
         try:
             s = db.get_settings()
-            if s.get("schedule_enabled") == "1":
+            if s.get("schedule_enabled") == "1" and s.get("schedule_kind") == "daily":
+                key = daily_due(s)
+                if key:
+                    db.set_settings({"last_daily_run": key})  # first: no double fire
+                    log.info("daily run %s", key)
+                    run_all("daily")
+            elif s.get("schedule_enabled") == "1":
                 due = next_run(s)
                 if due and due <= datetime.now(timezone.utc):
                     db.set_settings({"last_check_at": datetime.now(timezone.utc).isoformat()})  # first: no double fire

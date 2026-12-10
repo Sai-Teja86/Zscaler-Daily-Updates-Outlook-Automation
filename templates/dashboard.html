@@ -12,7 +12,7 @@
   <div class="card stat"><div class="n">{{ enabled }} / {{ customers|length }}</div><div class="l">Customers enabled {{ tip("Customers that are switched on and included in runs, out of all customers.") }}</div></div>
   <div class="card stat"><div class="n">{% if runs %}<span class="pill {{ runs[0].status }}">{{ runs[0].status }}</span>{% else %}-{% endif %}</div>
     <div class="l">Last run {% if runs %}{{ runs[0].started|local }}{% endif %} {{ tip("Result of the most recent run that sent or failed. ok = finished cleanly, partial = some mails failed.") }}</div></div>
-  <div class="card stat"><div class="n" style="font-size:18px">{% if next_run %}{{ next_run|local }}{% else %}Off{% endif %}</div><div class="l">Next watcher check {{ tip("When the 24x7 watcher will next look at the source. Off means the watcher is switched off on the Schedule & Run tab.") }}</div></div>
+  <div class="card stat"><div class="n" style="font-size:18px">{% if next_run %}{{ next_run|local }}{% else %}Off{% endif %}</div><div class="l">Next scheduled run {{ tip("When the automatic run happens next. Off means automatic runs are switched off on the Schedule & Run tab.") }}</div></div>
   <div class="card stat"><div class="n" style="font-size:18px">{{ settings.backend|upper }} / {{ settings.send_mode }}</div><div class="l">Sender {{ tip("Backend (Outlook or SMTP) and mode. Draft saves to Outlook Drafts, send emails stakeholders.") }}</div></div>
 </div>
 

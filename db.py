@@ -40,6 +40,10 @@ DEFAULT_SETTINGS = {
     "schedule_enabled": "0",
     "schedule_time": "09:00",          # legacy, unused
     "last_schedule_date": "",          # legacy, unused
+    "schedule_kind": "interval",       # interval (watcher) | daily (fixed times)
+    "schedule_times": "09:00",         # daily: HH:MM list, comma separated, in the display timezone
+    "schedule_days": "0,1,2,3,4,5,6",  # daily: weekdays, 0 = Monday
+    "last_daily_run": "",
     "schedule_interval_min": "10",     # watcher: check the source every N minutes while schedule is on
     "last_check_at": "",
     "logo_b64": "", "logo_mime": "", "logo_dark": "",   # company logo of the site admin (login page + email, top right)

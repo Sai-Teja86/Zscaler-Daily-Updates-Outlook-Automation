@@ -51,4 +51,14 @@
     };
     be.addEventListener('change', sync); sync();
   }
+
+  // schedule: show only the fields of the chosen mode
+  var kinds = document.querySelectorAll('input[name=schedule_kind]');
+  if (kinds.length) {
+    var ks = function () {
+      var v = document.querySelector('input[name=schedule_kind]:checked').value;
+      document.querySelectorAll('[data-kind]').forEach(function (e) { e.hidden = e.getAttribute('data-kind') !== v; });
+    };
+    kinds.forEach(function (r) { r.addEventListener('change', ks); }); ks();
+  }
 })();
