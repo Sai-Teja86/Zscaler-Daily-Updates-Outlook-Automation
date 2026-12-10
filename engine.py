@@ -11,7 +11,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import db
@@ -352,8 +352,10 @@ def send_test(cust: dict, to: str, settings: dict) -> str:
     try:
         sender.send([to], [], subject, body, mode, mail_images(settings), files)
         db.log_sent(None, cust, subject, [to], [], mode, "ok", "", d.total, True, body, render(d, settings, web=True))
+        note_send_result(None)
     except Exception as e:  # noqa: BLE001
         db.log_sent(None, cust, subject, [to], [], mode, "failed", str(e), d.total, True, body, render(d, settings, web=True))
+        note_send_result(e)
         raise
     return f"{'Sent' if mode == 'send' else 'Drafted'} test to {to} ({d.total} updates)"
 
@@ -406,7 +408,9 @@ def run_all(trigger: str = "manual", only_ids: list[int] | None = None) -> int |
                     sender = senders.make_sender(settings)
                 try:
                     sender.send(to, cc, subject, body, mode, mail_images(settings), files)
+                    note_send_result(None)
                 except Exception as e:  # noqa: BLE001
+                    note_send_result(e)
                     db.log_sent(run_id, cust, subject, to, cc, mode, "failed", str(e), d.total, False, body, render(d, settings, web=True))
                     db.save_seen(cust["id"], d.rest_seen)  # picked items stay unseen: retried next run
                     failed += 1
@@ -462,6 +466,80 @@ def next_run(settings: dict) -> datetime | None:
     return now if last is None else max(now, last + timedelta(minutes=interval_min(settings)))
 
 
+# ----------------------------------------------------------------------------- client secret expiry alerts
+SECRET_ALERT_DAYS = (30, 14, 7, 3, 1, 0)
+
+
+def secret_status(settings: dict) -> dict | None:
+    """Days left on the Graph client secret (date entered in Settings); None when not applicable."""
+    if settings.get("backend") != "graph":
+        return None
+    failed = settings.get("graph_secret_failed") == "1"
+    try:
+        exp = date.fromisoformat(settings.get("graph_secret_expires", "").strip())
+    except ValueError:
+        return {"expires": None, "days": None, "expired": failed} if failed else None
+    today = datetime.now(ZoneInfo(settings.get("display_timezone", "UTC"))).date()
+    left = (exp - today).days
+    return {"expires": exp, "days": left, "expired": failed or left < 0}
+
+
+def secret_banner(settings: dict) -> str:
+    """Text for the warning shown on every page, or empty."""
+    st = secret_status(settings)
+    if not st:
+        return ""
+    if st["expired"]:
+        return ("The Microsoft 365 client secret has EXPIRED, so no mail can be sent. Create a new secret in Entra "
+                "(App registrations > Certificates & secrets) and enter it in Settings.")
+    if st["days"] is not None and st["days"] <= SECRET_ALERT_DAYS[0]:
+        return (f"The Microsoft 365 client secret expires on {st['expires']:%d %b %Y} ({st['days']} day(s) left). "
+                "Create a new secret in Entra (App registrations > Certificates & secrets) and enter it in Settings before then.")
+    return ""
+
+
+def check_secret_expiry(settings: dict | None = None) -> None:
+    """Mail the helpdesk at 30/14/7/3/1/0 days before the secret expires (once per step)."""
+    s = settings or db.get_settings()
+    st = secret_status(s)
+    to = _addrs(s.get("alert_email", ""))
+    if not st or st["days"] is None or st["days"] < 0 or st["days"] > SECRET_ALERT_DAYS[0] or not to:
+        return
+    step = min(t for t in SECRET_ALERT_DAYS if st["days"] <= t)
+    key = f"{st['expires']}|{step}"
+    if s.get("secret_alert_last") == key:
+        return
+    d, left = f"{st['expires']:%d %b %Y}", st["days"]
+    subject = f"[ACTION] Zscaler digest: Microsoft 365 client secret expires in {left} day(s) ({d})"
+    body = (f"<html><body style='font-family:Segoe UI,Arial,sans-serif;font-size:13px;'>"
+            f"<p>The client secret the Zscaler digest application uses to send mail through Microsoft 365 expires on <b>{d}</b> "
+            f"({left} day(s) left). After that date <b>no digests will be sent</b>.</p>"
+            f"<p><b>To renew:</b></p><ol><li>Entra admin center &gt; App registrations &gt; the Zscaler mail app &gt; "
+            f"Certificates &amp; secrets &gt; New client secret. Copy the <b>Value</b>.</li>"
+            f"<li>In the Zscaler digest application open Settings, paste it into <b>Client secret</b>, enter the new "
+            f"<b>Secret expiry date</b>, and Save.</li><li>Click Send a test, then delete the old secret in Entra.</li></ol>"
+            f"<p>This is an automated reminder.</p></body></html>")
+    try:
+        senders.make_sender(s).send(to, [], subject, body, "send")
+    except Exception as ex:  # noqa: BLE001
+        log.warning("secret expiry mail failed: %s", ex)
+        return
+    db.set_settings({"secret_alert_last": key})
+    log.info("secret expiry mail sent (%s days left)", left)
+
+
+def note_send_result(error: Exception | None) -> None:
+    """Remember whether Microsoft rejected the secret as expired, so the banner shows it."""
+    s = db.get_settings()
+    if s.get("backend") != "graph":
+        return
+    if error is not None and "AADSTS7000222" in str(error):
+        if s.get("graph_secret_failed") != "1":
+            db.set_settings({"graph_secret_failed": "1"})
+    elif error is None and s.get("graph_secret_failed") == "1":
+        db.set_settings({"graph_secret_failed": "0"})
+
+
 def _scheduler_loop() -> None:
     while True:
         try:
@@ -474,6 +552,10 @@ def _scheduler_loop() -> None:
                     run_all("schedule")
         except Exception:  # noqa: BLE001
             log.exception("scheduler error")
+        try:
+            check_secret_expiry()
+        except Exception:  # noqa: BLE001
+            log.exception("secret expiry check error")
         time.sleep(20)
 
 

@@ -33,6 +33,10 @@
         <div class="row"><label class="l">Client secret {{ tip("The secret Value (not the Secret ID) from Certificates & secrets. Stored in the local database and never shown again. Leave empty to keep the saved one.") }}</label><input type="password" name="graph_client_secret" placeholder="(unchanged)" autocomplete="new-password"></div>
         <div class="row"><label class="l">Send as (mailbox) {{ tip("The Microsoft 365 mailbox the digests are sent from, for example zscaler-updates@22by7.in. It needs an Exchange Online licence.") }}</label><input type="text" name="graph_sender" value="{{ s.graph_sender }}"></div>
       </div>
+      <div class="grid g2">
+        <div class="row"><label class="l">Secret expiry date {{ tip("The expiry date shown in Entra for this client secret. The application warns every user from 30 days before and emails the helpdesk address below.") }}</label><input type="date" name="graph_secret_expires" value="{{ s.graph_secret_expires }}"></div>
+        <div class="row"><label class="l">Helpdesk alert email(s) {{ tip("Comma separated. These addresses get a reminder 30, 14, 7, 3 and 1 days before the secret expires, and on the day.") }}</label><input type="text" name="alert_email" value="{{ s.alert_email }}" placeholder="helpdesk@22by7.in"></div>
+      </div>
       <div class="hint">Needs an app registration with the Microsoft Graph application permission <code>Mail.Send</code> and admin consent. No user password or MFA is involved. The secret is stored in <code>data/app.db</code>: protect it. Graph cannot save drafts: use send mode.</div>
     </div>
 

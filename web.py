@@ -120,6 +120,7 @@ def flash(request: Request, msg: str, kind: str = "ok") -> None:
 def render(request: Request, name: str, user: dict | None = None, status: int = 200, **ctx):
     ctx.update(user=user, csrf=csrf_token(request), flashes=request.session.pop("flash", []),
                settings=db.get_settings(), module_labels=MODULE_LABELS, running=engine.run_status["running"])
+    ctx["secret_alert"] = engine.secret_banner(ctx["settings"])
     return templates.TemplateResponse(request, name, ctx, status_code=status)
 
 
@@ -551,7 +552,7 @@ def history_view(request: Request, sid: int, view: str = "browser", user: dict =
 
 # ------------------------------------------------------------------ settings
 SETTING_FIELDS = ["send_mode", "backend", "send_from_account", "smtp_host", "smtp_port", "smtp_security", "smtp_user",
-                  "smtp_from", "graph_tenant_id", "graph_client_id", "graph_sender", "test_recipient", "display_timezone", "first_run_lookback_hours", "subject_prefix",
+                  "smtp_from", "graph_tenant_id", "graph_client_id", "graph_sender", "graph_secret_expires", "alert_email", "test_recipient", "display_timezone", "first_run_lookback_hours", "subject_prefix",
                   "team_signature", "global_cc"]
 
 
@@ -573,7 +574,17 @@ async def settings_save(request: Request, user: dict = Depends(admin_user)):
         vals["smtp_password"] = str(form["smtp_password"])
     if form.get("graph_client_secret"):
         vals["graph_client_secret"] = str(form["graph_client_secret"]).strip()
-    errs = []
+        vals["graph_secret_failed"] = "0"   # a new secret: clear the expired warning
+    if vals["graph_secret_expires"]:
+        try:
+            datetime.strptime(vals["graph_secret_expires"], "%Y-%m-%d")
+        except ValueError:
+            errs_pre = "Secret expiry date must be a valid date."
+        else:
+            errs_pre = ""
+        if vals["graph_secret_expires"] != db.get_settings().get("graph_secret_expires"):
+            vals["secret_alert_last"] = ""   # new date: reminders start again
+    errs = [errs_pre] if vals["graph_secret_expires"] and errs_pre else []
     if vals["backend"] not in ("outlook", "smtp", "graph"):
         errs.append("Bad backend.")
     if vals["send_mode"] not in ("send", "draft"):

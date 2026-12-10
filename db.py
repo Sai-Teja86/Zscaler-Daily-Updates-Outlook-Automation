@@ -25,6 +25,7 @@ DEFAULT_SETTINGS = {
     "smtp_host": "", "smtp_port": "587", "smtp_security": "starttls",  # starttls | ssl | none
     "smtp_user": "", "smtp_password": "", "smtp_from": "",
     "graph_tenant_id": "", "graph_client_id": "", "graph_client_secret": "", "graph_sender": "",
+    "graph_secret_expires": "", "alert_email": "", "secret_alert_last": "", "graph_secret_failed": "0",
     "test_recipient": "",
     "display_timezone": "Asia/Kolkata",
     "first_run_lookback_hours": "24",
