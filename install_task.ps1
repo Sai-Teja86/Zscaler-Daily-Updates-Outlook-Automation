@@ -13,4 +13,4 @@ $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" 
 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
     -Principal $principal -Description "Starts the Zscaler digest web app at logon" -Force | Out-Null
-Write-Host "Task '$TaskName' registered: web app starts at logon (http://127.0.0.1:8765). Logs: logs\web.log"
+Write-Host "Task '$TaskName' registered: web app starts at logon (http://127.0.0.1:8443). Logs: logs\web.log"

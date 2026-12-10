@@ -1,4 +1,4 @@
-"""Zscaler digest web app.  Run:  python web.py   (listens on all network addresses, port 8765)  |  python web.py --create-user NAME --role admin"""
+"""Zscaler digest web app.  Run:  python web.py   (listens on all network addresses, port 8443)  |  python web.py --create-user NAME --role admin"""
 
 from __future__ import annotations
 
@@ -706,7 +706,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default=os.environ.get("ZSDIGEST_HOST", "0.0.0.0"),
                     help="address to listen on (default 0.0.0.0 = whole network; use 127.0.0.1 for this PC only)")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, default=8443)
     ap.add_argument("--create-user")
     ap.add_argument("--reset-password", metavar="NAME", help="set a new password for an existing user")
     ap.add_argument("--role", default="admin", choices=["admin", "viewer"])
