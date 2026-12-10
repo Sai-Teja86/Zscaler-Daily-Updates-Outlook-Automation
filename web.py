@@ -1,4 +1,4 @@
-"""Zscaler digest web app.  Run:  python web.py   (binds 127.0.0.1:8765)  |  python web.py --create-user NAME --role admin"""
+"""Zscaler digest web app.  Run:  python web.py   (listens on all network addresses, port 8765)  |  python web.py --create-user NAME --role admin"""
 
 from __future__ import annotations
 
@@ -704,7 +704,8 @@ def account_password(request: Request, current: str = Form(""), password: str = 
 # ------------------------------------------------------------------ entry point
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 only behind HTTPS and after setting up users")
+    ap.add_argument("--host", default=os.environ.get("ZSDIGEST_HOST", "0.0.0.0"),
+                    help="address to listen on (default 0.0.0.0 = whole network; use 127.0.0.1 for this PC only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--create-user")
     ap.add_argument("--reset-password", metavar="NAME", help="set a new password for an existing user")
@@ -735,8 +736,16 @@ def main() -> None:
         sys.stderr = sys.stderr or out
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
                         handlers=[logging.FileHandler(BASE / "logs" / "web.log", encoding="utf-8"), logging.StreamHandler()])
+    import socket
     import uvicorn
 
+    if a.host in ("0.0.0.0", "::"):
+        try:
+            ips = sorted({i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET) if not i[4][0].startswith("127.")})
+        except OSError:
+            ips = []
+        for ip in ips or ["<server-ip>"]:
+            log.info("Open http://%s:%s from the network (first-time setup: http://127.0.0.1:%s on this PC)", ip, a.port, a.port)
     uvicorn.run(app, host=a.host, port=a.port, log_level="info", log_config=None)
 
 

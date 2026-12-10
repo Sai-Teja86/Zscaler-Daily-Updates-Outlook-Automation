@@ -7,7 +7,7 @@ Sends through classic Outlook now; SMTP backend is built in for hosting later.
 ## Start
 ```powershell
 python -m pip install --user -r requirements.txt
-python web.py                      # http://127.0.0.1:8765  (this PC only)
+python web.py                      # listens on the network: http://<server-ip>:8765 (use --host 127.0.0.1 for this PC only)
 ```
 First visit shows a one-time setup page (works only from this PC) to create the admin. Then log in.
 Optional: `powershell -ExecutionPolicy Bypass -File .\install_task.ps1` starts the app at every logon.
