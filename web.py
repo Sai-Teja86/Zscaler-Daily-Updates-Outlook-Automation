@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import uuid
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -30,6 +32,7 @@ import engine
 import logoproc
 import matcher as m
 import senders
+from errors import friendly
 import zscaler_digest as z
 
 BASE = Path(__file__).resolve().parent
@@ -79,6 +82,22 @@ class NeedLogin(Exception):
     pass
 
 
+@app.exception_handler(StarletteHTTPException)
+async def _http_error(request: Request, exc: StarletteHTTPException):
+    msgs = {400: "The request was not valid.", 403: "You do not have permission for this.", 404: "That page does not exist.",
+            405: "That action is not allowed here.", 429: "Too many requests. Wait a moment."}
+    text = msgs.get(exc.status_code, "The request could not be completed.")
+    detail = exc.detail if isinstance(exc.detail, str) and exc.detail not in ("Not Found", "Forbidden", "Bad Request") else ""
+    return render(request, "error.html", None, exc.status_code, code=exc.status_code, text=text, detail=detail, ref="")
+
+
+@app.exception_handler(Exception)
+async def _server_error(request: Request, exc: Exception):
+    ref = uuid.uuid4().hex[:8]
+    log.error("unhandled error ref=%s %s %s", ref, request.method, request.url.path, exc_info=exc)
+    return render(request, "error.html", None, 500, code=500, text="Something went wrong on the server.", detail="", ref=ref)
+
+
 @app.exception_handler(NeedLogin)
 async def _need_login(request: Request, _exc: NeedLogin):
     return RedirectResponse("/login", status_code=303)
@@ -121,6 +140,9 @@ def render(request: Request, name: str, user: dict | None = None, status: int = 
     ctx.update(user=user, csrf=csrf_token(request), flashes=request.session.pop("flash", []),
                settings=db.get_settings(), module_labels=MODULE_LABELS, running=engine.run_status["running"])
     ctx["secret_alert"] = engine.secret_banner(ctx["settings"])
+    bad = db.last_send_failure() if user else None
+    ctx["send_alert"] = (f"The last send ({bad['customer_name']}{', test' if bad['is_test'] else ''}, {bad['sent_at'][:16].replace('T', ' ')} UTC) "
+                         f"failed: {bad['error'][:260]}") if bad else ""
     return templates.TemplateResponse(request, name, ctx, status_code=status)
 
 
@@ -407,7 +429,7 @@ def customer_test(request: Request, cid: int, to: str = Form(""), csrf: str = Fo
     try:
         flash(request, engine.send_test(cust, to, db.get_settings()))
     except Exception as e:  # noqa: BLE001
-        flash(request, f"Test failed: {e}", "err")
+        flash(request, f"Test failed: {friendly(e)}", "err")
     return RedirectResponse(f"/customers/{cid}/preview", status_code=303)
 
 
@@ -631,9 +653,10 @@ def settings_test_send(request: Request, csrf: str = Form(""), user: dict = Depe
             senders.make_sender(s).send([to], [], "Zscaler digest: sender test",
                                         "<html><body><p>Sender test from the Zscaler digest web app.</p></body></html>",
                                         s.get("send_mode", "draft"))
-            flash(request, f"Sender test {'sent to' if s.get('send_mode') == 'send' else 'drafted for'} {to}.")
+            flash(request, f"Sender test accepted by the mail service for {to}. Accepted is not delivered: if it does not "
+                           "arrive, check Junk and the message trace." if s.get("send_mode") == "send" else f"Sender test drafted for {to}.")
         except Exception as e:  # noqa: BLE001
-            flash(request, f"Sender test failed: {e}", "err")
+            flash(request, f"Sender test failed: {friendly(e)}", "err")
     return RedirectResponse("/settings", status_code=303)
 
 

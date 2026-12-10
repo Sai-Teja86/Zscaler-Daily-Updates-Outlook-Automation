@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import db
 import matcher as m
 import senders
+from errors import friendly
 import zscaler_digest as z
 
 log = logging.getLogger("engine")
@@ -354,10 +355,13 @@ def send_test(cust: dict, to: str, settings: dict) -> str:
         db.log_sent(None, cust, subject, [to], [], mode, "ok", "", d.total, True, body, render(d, settings, web=True))
         note_send_result(None)
     except Exception as e:  # noqa: BLE001
-        db.log_sent(None, cust, subject, [to], [], mode, "failed", str(e), d.total, True, body, render(d, settings, web=True))
+        db.log_sent(None, cust, subject, [to], [], mode, "failed", friendly(e), d.total, True, body, render(d, settings, web=True))
         note_send_result(e)
         raise
-    return f"{'Sent' if mode == 'send' else 'Drafted'} test to {to} ({d.total} updates)"
+    if mode != "send":
+        return f"Drafted test for {to} ({d.total} updates)"
+    return (f"Test accepted by the mail service for {to} ({d.total} updates). Accepted is not the same as delivered: "
+            "if it does not arrive, check Junk and the mail service's message trace.")
 
 
 # ----------------------------------------------------------------------------- run orchestration
@@ -411,10 +415,10 @@ def run_all(trigger: str = "manual", only_ids: list[int] | None = None) -> int |
                     note_send_result(None)
                 except Exception as e:  # noqa: BLE001
                     note_send_result(e)
-                    db.log_sent(run_id, cust, subject, to, cc, mode, "failed", str(e), d.total, False, body, render(d, settings, web=True))
+                    db.log_sent(run_id, cust, subject, to, cc, mode, "failed", friendly(e), d.total, False, body, render(d, settings, web=True))
                     db.save_seen(cust["id"], d.rest_seen)  # picked items stay unseen: retried next run
                     failed += 1
-                    note(f"{cust['name']}: SEND FAILED: {e}")
+                    note(f"{cust['name']}: SEND FAILED: {friendly(e)}")
                     continue
                 db.log_sent(run_id, cust, subject, to, cc, mode, "ok", "", d.total, False, body, render(d, settings, web=True))
                 db.save_seen(cust["id"], {**d.rest_seen, **d.picked_seen})
@@ -425,7 +429,7 @@ def run_all(trigger: str = "manual", only_ids: list[int] | None = None) -> int |
             except Exception as e:  # noqa: BLE001
                 failed += 1
                 log.exception("customer %s failed", cust["name"])
-                note(f"{cust['name']}: ERROR {e}")
+                note(f"{cust['name']}: ERROR {friendly(e)}")
         status = "failed" if failed and not sent else ("partial" if failed else "ok")
         note(f"run end: sent={sent} failed={failed} skipped={skipped}")
     except Exception as e:  # noqa: BLE001

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }}{% endblock %}
+{% block body %}
+<div class="card" style="max-width:640px;margin:40px auto">
+  <h1>{{ text }}</h1>
+  <p class="hint">Error {{ code }}{% if detail %}: {{ detail }}{% endif %}</p>
+  {% if ref %}<p>Reference <code>{{ ref }}</code>. The details are in <code>logs/web.log</code>.</p>{% endif %}
+  <p><a class="btn" href="/">Back to the dashboard</a></p>
+</div>
+{% endblock %}

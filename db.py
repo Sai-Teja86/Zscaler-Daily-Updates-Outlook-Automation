@@ -278,6 +278,13 @@ def log_sent(run_id, cust: dict, subject, to, cc, mode, status, error, n_updates
              error, n_updates, int(is_test), html_body, html_web)).lastrowid
 
 
+def last_send_failure() -> dict | None:
+    """The newest send attempt, if it failed (a later success clears it)."""
+    with conn() as c:
+        r = c.execute("SELECT customer_name, sent_at, error, is_test FROM sent_log ORDER BY id DESC LIMIT 1").fetchone()
+    return dict(r) if r and r["error"] else None
+
+
 def recent_sent(limit=200, customer_id: int | None = None):
     with conn() as c:
         if customer_id:

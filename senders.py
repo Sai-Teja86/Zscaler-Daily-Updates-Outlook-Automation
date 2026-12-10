@@ -13,6 +13,7 @@ import smtplib
 import ssl
 import tempfile
 import threading
+import time
 from concurrent.futures import Future
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -108,16 +109,40 @@ class SmtpSender:
         for fname, data in (files or {}).items():
             msg.add_attachment(data, maintype="text", subtype="html", filename=fname)
         ctx = ssl.create_default_context()
-        if self.security == "ssl":
-            s = smtplib.SMTP_SSL(self.host, self.port, context=ctx, timeout=60)
-        else:
-            s = smtplib.SMTP(self.host, self.port, timeout=60)
-        with s:
-            if self.security == "starttls":
-                s.starttls(context=ctx)
-            if self.user:
-                s.login(self.user, self.password)
-            s.send_message(msg, to_addrs=list(dict.fromkeys(to + cc)))
+        rcpts = list(dict.fromkeys(to + cc))
+        last: Exception | None = None
+        for attempt in range(3):
+            if attempt:
+                time.sleep(3 * attempt)
+            s = None
+            try:
+                try:   # connecting and logging in: safe to retry
+                    s = (smtplib.SMTP_SSL(self.host, self.port, context=ctx, timeout=60) if self.security == "ssl"
+                         else smtplib.SMTP(self.host, self.port, timeout=60))
+                    if self.security == "starttls":
+                        s.starttls(context=ctx)
+                    if self.user:
+                        s.login(self.user, self.password)
+                except (smtplib.SMTPAuthenticationError, smtplib.SMTPNotSupportedError, ssl.SSLError):
+                    raise
+                except (OSError, smtplib.SMTPException) as e:
+                    last = e
+                    continue
+                try:
+                    s.send_message(msg, to_addrs=rcpts)
+                    return
+                except smtplib.SMTPResponseException as e:   # 4xx = server asked us to try later
+                    if 400 <= e.smtp_code < 500 and not isinstance(e, smtplib.SMTPRecipientsRefused):
+                        last = e
+                        continue
+                    raise
+            finally:
+                if s is not None:
+                    try:
+                        s.quit()
+                    except Exception:  # noqa: BLE001
+                        pass
+        raise last if last else RuntimeError("SMTP send failed")
 
 
 class GraphSender:
@@ -125,17 +150,48 @@ class GraphSender:
     name = "graph"
 
     def __init__(self, tenant: str, client_id: str, secret: str, sender: str):
-        if not (tenant and client_id and secret and sender):
-            raise RuntimeError("Graph needs tenant ID, client ID, client secret and sender mailbox")
+        missing = [n for n, v in (("Tenant ID", tenant), ("Client ID", client_id), ("Client secret", secret),
+                                  ("Send as mailbox", sender)) if not v]
+        if missing:
+            raise RuntimeError("Settings incomplete: fill in " + ", ".join(missing) + " (Settings > Sending).")
+        guid = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
+        if not guid.match(client_id):
+            raise RuntimeError("Client ID must look like 12345678-abcd-1234-abcd-1234567890ab. Copy the Application (client) ID from Entra.")
+        if not (guid.match(tenant) or re.match(r"^[\w.-]+\.[a-zA-Z]{2,}$", tenant)):
+            raise RuntimeError("Tenant ID must be the Directory (tenant) ID GUID, or the tenant's domain name.")
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", sender):
+            raise RuntimeError("Send as must be a full mailbox address such as zscaler-updates@22by7.in.")
         self.tenant, self.client_id, self.secret, self.sender = tenant, client_id, secret, sender
         self._tok, self._exp = "", 0.0
 
-    def _token(self) -> str:
-        import time
+    @staticmethod
+    def _post(url: str, **kw):
+        """POST with up to 3 tries on network errors, 429 and 5xx (honours Retry-After)."""
         import httpx
+        r = None
+        for n in range(3):
+            try:
+                r = httpx.post(url, **kw)
+            except httpx.TransportError as e:
+                if n == 2:
+                    raise RuntimeError(f"Could not reach Microsoft ({e.__class__.__name__}: {e})") from e
+                time.sleep(2 * (n + 1))
+                continue
+            if r.status_code in (429, 500, 502, 503, 504) and n < 2:
+                try:
+                    wait = min(int(r.headers.get("Retry-After", 0)), 30)
+                except ValueError:
+                    wait = 0
+                time.sleep(wait or 2 * (n + 1))
+                continue
+            return r
+        return r
+
+    def _token(self) -> str:
+        import httpx  # noqa: F401
         if self._tok and time.time() < self._exp - 60:
             return self._tok
-        r = httpx.post(f"https://login.microsoftonline.com/{self.tenant}/oauth2/v2.0/token", timeout=30, data={
+        r = self._post(f"https://login.microsoftonline.com/{self.tenant}/oauth2/v2.0/token", timeout=30, data={
             "client_id": self.client_id, "client_secret": self.secret,
             "scope": "https://graph.microsoft.com/.default", "grant_type": "client_credentials"})
         if r.status_code != 200:
@@ -165,7 +221,7 @@ class GraphSender:
         rcpt = lambda xs: [{"emailAddress": {"address": a}} for a in xs]  # noqa: E731
         msg = {"subject": subject, "body": {"contentType": "HTML", "content": html_body},
                "toRecipients": rcpt(to), "ccRecipients": rcpt(cc), "attachments": atts}
-        r = httpx.post(f"https://graph.microsoft.com/v1.0/users/{self.sender}/sendMail", timeout=120,
+        r = self._post(f"https://graph.microsoft.com/v1.0/users/{self.sender}/sendMail", timeout=120,
                        headers={"Authorization": f"Bearer {self._token()}"},
                        json={"message": msg, "saveToSentItems": True})
         if r.status_code != 202:
