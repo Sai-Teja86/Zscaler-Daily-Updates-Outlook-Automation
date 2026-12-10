@@ -32,6 +32,10 @@ DEFAULT_SETTINGS = {
     "send_if_no_updates": "0",
     "subject_prefix": "Zscaler Daily Update",
     "team_signature": "Managed Security Services Team",
+    "mail_title": "Zscaler Daily Update",
+    "mail_greeting": "Dear {customer} team,",
+    "mail_intro": "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}",
+    "mail_regards": "Regards,",
     "global_cc": "",
     "schedule_enabled": "0",
     "schedule_time": "09:00",          # legacy, unused

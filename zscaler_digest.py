@@ -396,7 +396,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     logo_td = (f'<td align="right" valign="middle" width="140" style="padding-left:12px;"><img src="{html.escape(logo_src, quote=True)}" '
                f'alt="" {logo_wh} style="border:0;display:block;margin-left:auto;"></td>') if logo_src else ""
     hdr = (f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="{font}color:{hdr_fg};">'
-           f'<div style="font-size:20px;font-weight:bold;">Zscaler Daily Update</div>'
+           f'<div style="font-size:20px;font-weight:bold;">{html.escape(cfg.get("mail_title") or "Zscaler Daily Update")}</div>'
            f'<div style="font-size:13px;margin-top:4px;">{html.escape(cust.name)} &nbsp;|&nbsp; Tenant: <b>{html.escape(tlabel)}</b>'
            f' &nbsp;|&nbsp; {date_str}</div></td>{logo_td}</tr></table>')
 
@@ -630,6 +630,11 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
                   "Click a cloud or a module to jump to it.")
+    greeting_html = html.escape(cfg.get("mail_greeting") or "Dear {customer} team,").replace("{customer}", html.escape(cust.name))
+    intro_html = (html.escape(cfg.get("mail_intro") or "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}")
+                  .replace("{clouds}", f"<b>{html.escape(tlabel)}</b>").replace("{summary}", f"<b>{summary}</b>")
+                  .replace("{hint}", click_hint).replace("{customer}", html.escape(cust.name)))
+    regards = html.escape(cfg.get("mail_regards") or "Regards,")
     if web:
         return f"""<html><head><meta charset="utf-8"><style>html{{scroll-behavior:smooth}}{web_css}</style></head>
 <body style="margin:0;padding:0;background:#ffffff;">
@@ -639,13 +644,12 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
   {hdr}
 </div>
 <div style="padding:16px 20px 4px;{font}font-size:13px;color:#333;">
-  <p style="margin:0 0 8px;">Dear {html.escape(cust.name)} team,</p>
-  <p style="margin:0 0 10px;">Here is your daily summary from the Zscaler Trust portal for <b>{html.escape(tlabel)}</b>.
-  <b>{summary}.</b> {click_hint}</p>
+  <p style="margin:0 0 8px;">{greeting_html}</p>
+  <p style="margin:0 0 10px;">{intro_html}</p>
 </div>
 {web_mid}
 <div style="background:#fafafa;padding:14px 20px;{font}font-size:11px;color:#777;border-top:1px solid #e0e0e0;">
-  Regards,<br><b>{sig}</b><br><br>
+  {regards}<br><b>{sig}</b><br><br>
   Source: trust.zscaler.com/{html.escape(tlabel)}.
   Times shown in {tz.key} with UTC in brackets.
 </div>
@@ -659,13 +663,12 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
   {hdr}
 </td></tr>
 <tr><td style="padding:16px 20px 4px;{font}font-size:13px;color:#333;">
-  <p style="margin:0 0 8px;">Dear {html.escape(cust.name)} team,</p>
-  <p style="margin:0 0 10px;">Here is your daily summary from the Zscaler Trust portal for <b>{html.escape(tlabel)}</b>.
-  <b>{summary}.</b> {click_hint}</p>
+  <p style="margin:0 0 8px;">{greeting_html}</p>
+  <p style="margin:0 0 10px;">{intro_html}</p>
 </td></tr>
 {mail_mid}
 <tr><td bgcolor="#fafafa" style="padding:14px 20px;{font}font-size:11px;color:#777;border-top:1px solid #e0e0e0;">
-  Regards,<br><b>{sig}</b><br><br>
+  {regards}<br><b>{sig}</b><br><br>
   Source: Zscaler Trust portal.
   Times shown in {tz.key} with UTC in brackets. This is an automated digest; reply to this mail for questions.
 </td></tr>

@@ -575,7 +575,7 @@ def history_view(request: Request, sid: int, view: str = "browser", user: dict =
 # ------------------------------------------------------------------ settings
 SETTING_FIELDS = ["send_mode", "backend", "send_from_account", "smtp_host", "smtp_port", "smtp_security", "smtp_user",
                   "smtp_from", "graph_tenant_id", "graph_client_id", "graph_sender", "graph_secret_expires", "alert_email", "test_recipient", "display_timezone", "first_run_lookback_hours", "subject_prefix",
-                  "team_signature", "global_cc"]
+                  "team_signature", "mail_title", "mail_greeting", "mail_intro", "mail_regards", "global_cc"]
 
 
 @app.get("/settings", response_class=HTMLResponse)

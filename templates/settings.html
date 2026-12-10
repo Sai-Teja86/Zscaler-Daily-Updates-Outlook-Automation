@@ -59,6 +59,10 @@
 
   <fieldset><legend>Content {{ tip("What the digest mail looks like and says.") }}</legend>
     <div class="row"><label class="l">Subject prefix {{ tip("Start of every subject line. The customer name, clouds, date and update count follow it.") }}</label><input type="text" name="subject_prefix" value="{{ s.subject_prefix }}"></div>
+    <div class="row"><label class="l">Mail title {{ tip("Large heading at the top of every mail.") }}</label><input type="text" name="mail_title" value="{{ s.mail_title }}"></div>
+    <div class="row"><label class="l">Greeting {{ tip("First line. {customer} becomes the customer name.") }}</label><input type="text" name="mail_greeting" value="{{ s.mail_greeting }}"></div>
+    <div class="row"><label class="l">Intro text {{ tip("Paragraph under the greeting. Placeholders: {clouds} the customer's clouds, {summary} the update count sentence, {hint} the click hint, {customer} the customer name. Leave a placeholder out to hide that part.") }}</label><textarea name="mail_intro" rows="3" style="width:100%">{{ s.mail_intro }}</textarea></div>
+    <div class="row"><label class="l">Closing {{ tip("Line above the signature, e.g. Regards,") }}</label><input type="text" name="mail_regards" value="{{ s.mail_regards }}"></div>
     <div class="row"><label class="l">Signature {{ tip("Team name printed under Regards at the bottom of each mail.") }}</label><input type="text" name="team_signature" value="{{ s.team_signature }}"></div>
     <div class="grid g2">
       <div class="row"><label class="l">Display time zone {{ tip("Time zone used for all times in mails and in this app. UTC is always shown in brackets.") }}</label><select name="display_timezone">
