@@ -20,10 +20,11 @@ MODULES = ["cloud_status", "maintenance", "incidents", "advisories", "url_catego
 
 DEFAULT_SETTINGS = {
     "send_mode": "draft",            # draft | send   (draft is the safe default for a fresh install)
-    "backend": "outlook",            # outlook | smtp
+    "backend": "outlook",            # outlook | smtp | graph
     "send_from_account": "",
     "smtp_host": "", "smtp_port": "587", "smtp_security": "starttls",  # starttls | ssl | none
     "smtp_user": "", "smtp_password": "", "smtp_from": "",
+    "graph_tenant_id": "", "graph_client_id": "", "graph_client_secret": "", "graph_sender": "",
     "test_recipient": "",
     "display_timezone": "Asia/Kolkata",
     "first_run_lookback_hours": "24",

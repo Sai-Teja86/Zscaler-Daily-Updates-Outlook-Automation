@@ -18,11 +18,22 @@
     <div class="row"><label class="l">Backend {{ tip("Classic Outlook uses the Outlook installed and signed in on this PC. SMTP uses a mail server, for when this app is hosted elsewhere.") }}</label>
       <select name="backend" id="backend-select" style="max-width:360px">
         <option value="outlook" {{ 'selected' if s.backend != 'smtp' }}>Classic Outlook on this PC</option>
-        <option value="smtp" {{ 'selected' if s.backend == 'smtp' }}>SMTP server (for hosting)</option></select></div>
+        <option value="smtp" {{ 'selected' if s.backend == 'smtp' }}>SMTP server (for hosting)</option>
+        <option value="graph" {{ 'selected' if s.backend == 'graph' }}>Microsoft 365 Graph API (for hosting, works with MFA)</option></select></div>
 
-    <div id="outlook-box" {{ 'hidden' if s.backend == 'smtp' }}>
+    <div id="outlook-box" {{ 'hidden' if s.backend in ['smtp', 'graph'] }}>
       <div class="row"><label class="l">Outlook account to send from (optional) {{ tip("Leave empty to use the default Outlook account. Enter an account address or name, for example a shared mailbox, to send from that one.") }}</label>
         <input type="text" name="send_from_account" value="{{ s.send_from_account }}" placeholder="shared-mailbox@company.com"></div>
+    </div>
+
+    <div id="graph-box" {{ 'hidden' if s.backend != 'graph' }}>
+      <div class="grid g2">
+        <div class="row"><label class="l">Tenant ID {{ tip("Directory (tenant) ID from the app registration Overview page in the Entra admin center.") }}</label><input type="text" name="graph_tenant_id" value="{{ s.graph_tenant_id }}" autocomplete="off"></div>
+        <div class="row"><label class="l">Client ID {{ tip("Application (client) ID from the same Overview page.") }}</label><input type="text" name="graph_client_id" value="{{ s.graph_client_id }}" autocomplete="off"></div>
+        <div class="row"><label class="l">Client secret {{ tip("The secret Value (not the Secret ID) from Certificates & secrets. Stored in the local database and never shown again. Leave empty to keep the saved one.") }}</label><input type="password" name="graph_client_secret" placeholder="(unchanged)" autocomplete="new-password"></div>
+        <div class="row"><label class="l">Send as (mailbox) {{ tip("The Microsoft 365 mailbox the digests are sent from, for example zscaler-updates@22by7.in. It needs an Exchange Online licence.") }}</label><input type="text" name="graph_sender" value="{{ s.graph_sender }}"></div>
+      </div>
+      <div class="hint">Needs an app registration with the Microsoft Graph application permission <code>Mail.Send</code> and admin consent. No user password or MFA is involved. The secret is stored in <code>data/app.db</code>: protect it. Graph cannot save drafts: use send mode.</div>
     </div>
 
     <div id="smtp-box" {{ 'hidden' if s.backend != 'smtp' }}>

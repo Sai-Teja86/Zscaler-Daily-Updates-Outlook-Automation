@@ -43,10 +43,11 @@
   var be = document.getElementById('backend-select');
   if (be) {
     var sync = function () {
-      var smtp = be.value === 'smtp';
-      var a = document.getElementById('smtp-box'), b = document.getElementById('outlook-box');
-      if (a) a.hidden = !smtp;
-      if (b) b.hidden = smtp;
+      var v = be.value;
+      var a = document.getElementById('smtp-box'), b = document.getElementById('outlook-box'), g = document.getElementById('graph-box');
+      if (a) a.hidden = v !== 'smtp';
+      if (b) b.hidden = v !== 'outlook';
+      if (g) g.hidden = v !== 'graph';
     };
     be.addEventListener('change', sync); sync();
   }

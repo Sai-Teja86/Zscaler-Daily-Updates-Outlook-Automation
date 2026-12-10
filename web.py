@@ -551,7 +551,7 @@ def history_view(request: Request, sid: int, view: str = "browser", user: dict =
 
 # ------------------------------------------------------------------ settings
 SETTING_FIELDS = ["send_mode", "backend", "send_from_account", "smtp_host", "smtp_port", "smtp_security", "smtp_user",
-                  "smtp_from", "test_recipient", "display_timezone", "first_run_lookback_hours", "subject_prefix",
+                  "smtp_from", "graph_tenant_id", "graph_client_id", "graph_sender", "test_recipient", "display_timezone", "first_run_lookback_hours", "subject_prefix",
                   "team_signature", "global_cc"]
 
 
@@ -559,6 +559,7 @@ SETTING_FIELDS = ["send_mode", "backend", "send_from_account", "smtp_host", "smt
 def settings_page(request: Request, user: dict = Depends(admin_user)):
     s = db.get_settings()
     s["smtp_password"] = ""  # never sent back to the browser
+    s["graph_client_secret"] = ""
     return render(request, "settings.html", user, s=s, timezones=["UTC", "Asia/Kolkata", "Europe/London", "America/New_York", "Asia/Singapore", "Australia/Sydney"])
 
 
@@ -570,13 +571,15 @@ async def settings_save(request: Request, user: dict = Depends(admin_user)):
     vals["send_if_no_updates"] = "1" if form.get("send_if_no_updates") == "on" else "0"
     if form.get("smtp_password"):
         vals["smtp_password"] = str(form["smtp_password"])
+    if form.get("graph_client_secret"):
+        vals["graph_client_secret"] = str(form["graph_client_secret"]).strip()
     errs = []
-    if vals["backend"] not in ("outlook", "smtp"):
+    if vals["backend"] not in ("outlook", "smtp", "graph"):
         errs.append("Bad backend.")
     if vals["send_mode"] not in ("send", "draft"):
         errs.append("Bad send mode.")
-    if vals["backend"] == "smtp" and vals["send_mode"] == "draft":
-        errs.append("SMTP cannot save drafts. Use send mode, or use the Outlook backend.")
+    if vals["backend"] in ("smtp", "graph") and vals["send_mode"] == "draft":
+        errs.append("SMTP and Graph cannot save drafts. Use send mode, or use the Outlook backend.")
     try:
         ZoneInfo(vals["display_timezone"])
         int(vals["first_run_lookback_hours"])

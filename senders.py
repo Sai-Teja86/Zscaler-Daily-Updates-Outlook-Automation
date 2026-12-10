@@ -120,12 +120,71 @@ class SmtpSender:
             s.send_message(msg, to_addrs=list(dict.fromkeys(to + cc)))
 
 
+class GraphSender:
+    """Microsoft 365 over HTTPS (Graph sendMail, app-only OAuth). No user password, no MFA prompt."""
+    name = "graph"
+
+    def __init__(self, tenant: str, client_id: str, secret: str, sender: str):
+        if not (tenant and client_id and secret and sender):
+            raise RuntimeError("Graph needs tenant ID, client ID, client secret and sender mailbox")
+        self.tenant, self.client_id, self.secret, self.sender = tenant, client_id, secret, sender
+        self._tok, self._exp = "", 0.0
+
+    def _token(self) -> str:
+        import time
+        import httpx
+        if self._tok and time.time() < self._exp - 60:
+            return self._tok
+        r = httpx.post(f"https://login.microsoftonline.com/{self.tenant}/oauth2/v2.0/token", timeout=30, data={
+            "client_id": self.client_id, "client_secret": self.secret,
+            "scope": "https://graph.microsoft.com/.default", "grant_type": "client_credentials"})
+        if r.status_code != 200:
+            try:
+                msg = r.json().get("error_description", r.text)
+            except Exception:  # noqa: BLE001
+                msg = r.text
+            raise RuntimeError(f"Graph sign-in failed ({r.status_code}): {msg.splitlines()[0][:300]}")
+        j = r.json()
+        self._tok, self._exp = j["access_token"], time.time() + int(j.get("expires_in", 3600))
+        return self._tok
+
+    def send(self, to: list[str], cc: list[str], subject: str, html_body: str, mode: str = "send",
+             images: dict | None = None, files: dict | None = None) -> None:
+        import base64
+        import httpx
+        if mode != "send":
+            raise RuntimeError("Graph backend cannot save drafts; use send mode")
+        atts = []
+        for cid, (data, mime) in (images or {}).items():
+            atts.append({"@odata.type": "#microsoft.graph.fileAttachment", "name": f"{cid}.{mime.split('/')[-1]}",
+                         "contentType": mime, "contentBytes": base64.b64encode(data).decode(),
+                         "isInline": True, "contentId": cid})
+        for fname, data in (files or {}).items():
+            atts.append({"@odata.type": "#microsoft.graph.fileAttachment", "name": fname, "contentType": "text/html",
+                         "contentBytes": base64.b64encode(data).decode()})
+        rcpt = lambda xs: [{"emailAddress": {"address": a}} for a in xs]  # noqa: E731
+        msg = {"subject": subject, "body": {"contentType": "HTML", "content": html_body},
+               "toRecipients": rcpt(to), "ccRecipients": rcpt(cc), "attachments": atts}
+        r = httpx.post(f"https://graph.microsoft.com/v1.0/users/{self.sender}/sendMail", timeout=120,
+                       headers={"Authorization": f"Bearer {self._token()}"},
+                       json={"message": msg, "saveToSentItems": True})
+        if r.status_code != 202:
+            try:
+                e = r.json()["error"]; detail = f"{e.get('code')}: {e.get('message')}"
+            except Exception:  # noqa: BLE001
+                detail = r.text[:300]
+            raise RuntimeError(f"Graph sendMail failed ({r.status_code}): {detail}")
+
+
 _outlook: OutlookSender | None = None
 _outlook_account = ""
 
 
 def make_sender(settings: dict[str, str]):
     global _outlook, _outlook_account
+    if settings.get("backend") == "graph":
+        return GraphSender(settings.get("graph_tenant_id", ""), settings.get("graph_client_id", ""),
+                           settings.get("graph_client_secret", ""), settings.get("graph_sender", ""))
     if settings.get("backend") == "smtp":
         return SmtpSender(settings["smtp_host"], int(settings.get("smtp_port") or 587), settings.get("smtp_security", "starttls"),
                           settings.get("smtp_user", ""), settings.get("smtp_password", ""), settings.get("smtp_from", ""))
