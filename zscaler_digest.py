@@ -504,7 +504,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
         sec_html = []
         for key in enabled:
             name, colour = SECTIONS[key]
-            right = "" if web else (f'<a href="#top" style="background:#ffffff;color:{colour};font-size:11px;font-weight:bold;{font}text-decoration:none;'
+            right = "" if web else (f'<a href="{"#cl" + pid if multi and pid != "" else "#top"}" style="background:#ffffff;color:{colour};font-size:11px;font-weight:bold;{font}text-decoration:none;'
                                     f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a>')
             head = (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:{4 if web else 22}px;"><tr>'
                     f'<td bgcolor="{colour}" style="padding:8px 12px;{font}color:#ffffff;font-size:15px;font-weight:bold;">{name}</td>'
@@ -603,22 +603,21 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             return f'<table cellpadding="0" cellspacing="0"><tr>{"".join(out)}</tr></table>'
 
         if multi:
-            top_rows, _x = view(updates, active, cloud, cl_all, "", 0)  # one tile row for the whole digest
-            printed.clear()
-            blocks, per = [], []
+            printed.clear()   # the single-cloud pass above already marked posts as printed
+            blocks = []
             for i, nm in enumerate(clouds):
                 u, act, cl = only(cl_all[i])
                 tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
-                per.append((u, act))
                 blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
                               f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{26 if i else 6}px 0 0;"><tr>'
                               f'<td bgcolor="#37474F" style="padding:7px 12px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
-                              f'&#9729; {html.escape(nm)}</td></tr></table>{sc}')
-            for k in enabled:  # a tile jumps to the first cloud that has something in that module
-                at = next((i for i, (u, act) in enumerate(per) if u.get(k) or any(x.section == k for x in act)), 0)
-                top_rows = top_rows.replace(f'href="#sec{k.replace("_", "")}"', f'href="#sec{k.replace("_", "")}{at}"')
-            body_mail = (f'<div style="{font}font-size:11px;color:#607D8B;margin-bottom:4px;">&#9729; Choose a cloud, then a module</div>'
-                         f'{pills(0)}<div style="height:6px;"></div>{tile_table(top_rows)}' + "".join(blocks))
+                              f'&#9729; {html.escape(nm)}</td>'
+                              f'<td bgcolor="#37474F" align="right" style="padding:7px 12px;{font}">'
+                              f'<a href="#top" style="background:#ffffff;color:#37474F;font-size:11px;font-weight:bold;{font}text-decoration:none;'
+                              f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a></td></tr></table>'
+                              f'<div style="height:6px;"></div>{tile_table(tr)}{sc}')
+            body_mail = (f'<div style="{font}font-size:11px;color:#607D8B;margin-bottom:4px;">&#9729; Choose a cloud</div>'
+                         f'{pills(0)}' + "".join(blocks))
         else:
             body_mail = tile_table(tile_rows) + sec_joined
         note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
@@ -629,7 +628,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  "Click a cloud or a module to jump to it.")
+                  "Click a cloud to jump to it, then pick a module.")
     greeting_html = html.escape(cfg.get("mail_greeting") or "Dear {customer} team,").replace("{customer}", html.escape(cust.name))
     intro_html = (html.escape(cfg.get("mail_intro") or "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}")
                   .replace("{clouds}", f"<b>{html.escape(tlabel)}</b>").replace("{summary}", f"<b>{summary}</b>")
