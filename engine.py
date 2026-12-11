@@ -324,10 +324,14 @@ def render(d: Digest, settings: dict, now: datetime | None = None, show_reasons:
                            logo_dark=settings.get("logo_dark") == "1", clouds=cust["clouds"], logo_size=logo_size(settings), attached=attached)
 
 
-def compose(d: Digest, settings: dict) -> tuple[str, dict]:
-    """Mail body plus the attached tabbed page (same as Preview)."""
+def attach_name(d: Digest) -> str:
     slug = re.sub(r"[^A-Za-z0-9]+", "-", d.cust["name"]).strip("-") or "customer"
-    name = f"Zscaler-Update-{slug}-{datetime.now():%Y-%m-%d}.html"
+    return f"Zscaler-Update-{slug}-{datetime.now():%Y-%m-%d}.html"
+
+
+def compose(d: Digest, settings: dict) -> tuple[str, dict]:
+    """Mail body (summary) plus the attached tabbed page with all the details."""
+    name = attach_name(d)
     page = render(d, settings, web=True)
     return render(d, settings, attached=name), {name: page.encode("utf-8")}
 

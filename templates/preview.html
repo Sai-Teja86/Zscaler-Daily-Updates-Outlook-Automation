@@ -18,6 +18,12 @@
   <iframe class="frame" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="{{ body }}"></iframe>
 </div>
 
+<div class="card">
+  <h2>Attached page {{ tip("The file attached to the mail: all sections with full details, opened in a browser.") }}</h2>
+  <p class="hint" style="margin-top:0">{{ attach_name }}</p>
+  <iframe class="frame" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="{{ attach }}"></iframe>
+</div>
+
 {% if user.role == 'admin' %}
 <div class="card">
   <h2>Send a test {{ tip("Sends the digest to one address of your choice so you can see it in a real mailbox. The customer is not marked as having received it.") }}</h2>

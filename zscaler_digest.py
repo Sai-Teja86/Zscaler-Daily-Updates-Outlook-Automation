@@ -404,6 +404,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     active_html = ""   # in-progress posts are listed inside their own module section
     multi = len(cl_all) > 1
     mod_ix = {k: n for n, k in enumerate(enabled)}
+    summary_only = bool(attached) and not web   # the mail carries the summary; the sections are in the attached page
     printed: dict[str, str] = {}
 
     def view(updates, active, cloud, cl_order, pid, margin_top):
@@ -433,12 +434,13 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             else:
                 tiles.append(
                     f'<td width="33%" valign="top" style="padding:4px;">'
-                    f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#F7F8FC"><tr>'
+                    f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#F7F8FC" style="border-radius:8px;overflow:hidden;"><tr>'
                     f'<td width="4" bgcolor="{colour}" style="font-size:1px;line-height:1px;">&nbsp;</td>'
                     f'<td style="padding:10px 12px;border:1px solid #E1E5EE;border-left:none;{font}">'
-                    f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">'
+                    + ("" if summary_only else f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">') +
                     f'<span style="font-size:12px;color:#5B6478;">{name}</span><br>'
-                    f'<span style="font-size:16px;font-weight:bold;color:{tile_colour if tile_colour != "#9E9E9E" else "#8A94A6"};">{label}</span></a>'
+                    f'<span style="font-size:16px;font-weight:bold;color:{tile_colour if tile_colour != "#9E9E9E" else "#8A94A6"};">{label}</span>'
+                    + ("" if summary_only else "</a>") +
                     f'</td></tr></table></td>')
         # mail: one compact row; browser view: a vertical menu on the left
         per_row = 1 if web else 3
@@ -603,7 +605,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             for n, nm in enumerate(clouds):
                 on = n == current
                 out.append(f'<td bgcolor="{"#1B2A6E" if on else "#ffffff"}" style="padding:7px 16px;border:1px solid '
-                           f'{"#1B2A6E" if on else "#D5DAE3"};{font}font-size:13px;font-weight:bold;">'
+                           f'{"#1B2A6E" if on else "#D5DAE3"};border-radius:8px;{font}font-size:13px;font-weight:bold;">'
                            f'<a href="#cl{n}" style="color:{"#ffffff" if on else "#37474F"};text-decoration:none;">'
                            f'{html.escape(nm)}</a></td><td width="6">&nbsp;</td>')
             return f'<table cellpadding="0" cellspacing="0"><tr>{"".join(out)}</tr></table>'
@@ -616,24 +618,26 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                 tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
                 blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
                               f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{26 if i else 6}px 0 0;"><tr>'
-                              f'<td bgcolor="#37474F" style="padding:7px 12px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
+                              f'<td bgcolor="#37474F" style="padding:7px 12px;border-radius:8px 0 0 8px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
                               f'&#9729; {html.escape(nm)}</td>'
-                              f'<td bgcolor="#37474F" align="right" style="padding:7px 12px;{font}">'
-                              f'<a href="#top" style="background:#ffffff;color:#37474F;font-size:11px;font-weight:bold;{font}text-decoration:none;'
-                              f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a></td></tr></table>'
-                              f'<div style="height:6px;"></div>{tile_table(tr)}{sc}')
+                              + ('' if summary_only else
+                                 f'<td bgcolor="#37474F" align="right" style="padding:7px 12px;{font}">'
+                                 f'<a href="#top" style="background:#ffffff;color:#37474F;font-size:11px;font-weight:bold;{font}text-decoration:none;'
+                                 f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a></td>')
+                              + f'</tr></table><div style="height:6px;"></div>{tile_table(tr)}{"" if summary_only else sc}')
             body_mail = (f'<div style="{font}font-size:12px;color:#5B6478;margin:6px 0 6px;">Choose a cloud</div>'
                          f'{pills(0)}<div style="height:8px;"></div>' + "".join(blocks))
         else:
-            body_mail = tile_table(tile_rows) + sec_joined
+            body_mail = tile_table(tile_rows) + ("" if summary_only else sec_joined)
         note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
-                f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if attached else ""
+                f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if attached and not summary_only else ""
         mail_mid = f'<tr><td style="padding:4px 20px 12px;">{note}{body_mail}</td></tr>'
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
+                  f"Open the attached file <b>{html.escape(attached)}</b> in your browser for the full details." if attached else
                   "Select a cloud, then a module, to jump to it.")
     greeting_html = html.escape(cfg.get("mail_greeting") or "Dear {customer} team,").replace("{customer}", html.escape(cust.name))
     intro_html = (html.escape(cfg.get("mail_intro") or "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}")
@@ -644,13 +648,13 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     intro_mail = re.sub(r"\s*\.\s*\.", ".", re.sub(r"\s{2,}", " ", intro_html.replace(f"<b>{summary}</b>", "").replace(click_hint, ""))).strip()
     n_txt = f"new update{'s' if total != 1 else ''} since the last digest"
     logo_mail = (f'<td align="right" valign="middle" width="170"><table cellpadding="0" cellspacing="0" align="right"><tr>'
-                 f'<td bgcolor="#ffffff" style="padding:8px 14px;"><img src="{html.escape(logo_src, quote=True)}" alt="" {logo_wh} '
+                 f'<td bgcolor="#ffffff" style="padding:8px 14px;border-radius:8px;"><img src="{html.escape(logo_src, quote=True)}" alt="" {logo_wh} '
                  f'style="border:0;display:block;"></td></tr></table></td>') if logo_src else ""
     hdr_mail = (f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="{font}color:#ffffff;">'
                 f'<div style="font-size:26px;font-weight:bold;">{html.escape(cfg.get("mail_title") or "Zscaler Daily Update")}</div>'
                 f'<div style="font-size:13px;margin-top:6px;color:#DDE3F5;">{html.escape(cust.name)} &middot; {date_str}</div>'
                 f'<div style="font-size:13px;margin-top:2px;color:#DDE3F5;">{html.escape(tlabel)}</div></td>{logo_mail}</tr></table>')
-    callout = (f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFF1E6"><tr>'
+    callout = (f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFF1E6" style="border-radius:8px;overflow:hidden;"><tr>'
                f'<td width="4" bgcolor="#F26B21" style="font-size:1px;line-height:1px;">&nbsp;</td>'
                f'<td width="64" align="center" style="padding:10px 6px;border:1px solid #F8D5BC;border-right:none;border-left:none;{font}font-size:30px;font-weight:bold;color:#F26B21;">{total}</td>'
                f'<td style="padding:10px 12px;border:1px solid #F8D5BC;border-left:none;{font}font-size:13px;color:#222;">{n_txt}<br>'
@@ -678,7 +682,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 <body style="margin:0;padding:0;background:#f4f6f8;">
 <a name="top" id="top"></a>
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f6f8"><tr><td align="center" style="padding:16px 8px;">
-<table width="760" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:760px;border:1px solid #e0e0e0;">
+<table width="760" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:760px;border:1px solid #e0e0e0;border-radius:14px;overflow:hidden;">
 <tr><td bgcolor="#1B2A6E" style="border-bottom:4px solid #F26B21;padding:22px 24px;{font}color:#ffffff;">
   {hdr_mail}
 </td></tr>
