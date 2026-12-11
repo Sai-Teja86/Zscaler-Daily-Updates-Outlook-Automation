@@ -437,10 +437,11 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#F7F8FC" style="border-radius:8px;overflow:hidden;"><tr>'
                     f'<td width="4" bgcolor="{colour}" style="font-size:1px;line-height:1px;">&nbsp;</td>'
                     f'<td style="padding:10px 12px;border:1px solid #E1E5EE;border-left:none;{font}">'
-                    + ("" if summary_only else f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">') +
+                    + (f'<a href="{html.escape(section_url(key, cl_order[0] if cl_order else cust.tenant), quote=True)}" style="text-decoration:none;{font}">'
+                       if summary_only else f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">') +
                     f'<span style="font-size:12px;color:#5B6478;">{name}</span><br>'
                     f'<span style="font-size:16px;font-weight:bold;color:{tile_colour if tile_colour != "#9E9E9E" else "#8A94A6"};">{label}</span>'
-                    + ("" if summary_only else "</a>") +
+                    + "</a>" +
                     f'</td></tr></table></td>')
         # mail: one compact row; browser view: a vertical menu on the left
         per_row = 1 if web else 3
@@ -637,7 +638,7 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  f"Open the attached file <b>{html.escape(attached)}</b> in your browser for the full details." if attached else
+                  f"Click a module to open it on the Zscaler Trust portal. Everything is also in the attached file <b>{html.escape(attached)}</b>." if attached else
                   "Select a cloud, then a module, to jump to it.")
     greeting_html = html.escape(cfg.get("mail_greeting") or "Dear {customer} team,").replace("{customer}", html.escape(cust.name))
     intro_html = (html.escape(cfg.get("mail_intro") or "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}")
