@@ -29,9 +29,9 @@
   <h2>Send a test {{ tip("Sends the digest to one address of your choice so you can see it in a real mailbox. The customer is not marked as having received it.") }}</h2>
   <form method="post" action="/customers/{{ cust.id }}/test" style="display:flex;gap:10px;align-items:center;margin:0" onsubmit="return confirm('Send the last {{ settings.first_run_lookback_hours }}h digest to this one address? State is not changed.')">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="text" name="to" placeholder="{{ settings.test_recipient or 'you@yourcompany.com' }}" style="max-width:340px">
+    <input type="text" name="to" placeholder="name@example.com" style="max-width:340px">
     <button class="btn">Send test ({{ settings.send_mode }})</button>
-    <span class="hint">Always includes the last {{ settings.first_run_lookback_hours }}h. Goes only to this address. Does not mark anything as sent for the customer.</span>
+    <span class="hint">Always includes the last {{ settings.first_run_lookback_hours }}h. Goes only to this address (empty: the test recipient from Settings). Does not mark anything as sent for the customer.</span>
   </form>
 </div>
 {% endif %}
