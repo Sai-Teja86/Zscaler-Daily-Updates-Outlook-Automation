@@ -234,7 +234,8 @@ def schedule_page(request: Request, user: dict = Depends(current_user)):
                   last_check=s.get("last_check_at"), runs=db.recent_runs(15),
                   times=", ".join(f"{h:02d}:{m:02d}" for h, m in engine.daily_times(s)), days=engine.daily_days(s),
                   tzname=s.get("display_timezone", "UTC"), last_daily=s.get("last_daily_run", ""),
-                  cust_rows=[{"c": c, "next": engine.next_daily(engine.cust_sched_view(s, c)) if c["sched"]["mode"] == "daily" else None}
+                  cust_rows=[{"c": c, "next": (engine.next_daily(engine.cust_sched_view(s, c)) if c["sched"]["mode"] == "daily"
+                                       else engine.watch_next(c) if c["sched"]["mode"] == "watch" else None)}
                              for c in db.list_customers()])
 
 
@@ -319,7 +320,15 @@ def _form_to_customer(form, cid: int | None) -> tuple[dict, list[str]]:
         if cl not in info:
             errs.append(f"Unknown cloud: {cl}")
     sm = form.get("sched_mode", "daily")
-    sm = sm if sm in ("daily", "manual") else "daily"
+    sm = sm if sm in ("daily", "watch", "manual") else "daily"
+    try:
+        iv = int(form.get("sched_interval") or 10)
+        if not 5 <= iv <= 1440:
+            raise ValueError
+    except ValueError:
+        iv = 10
+        if sm == "watch":
+            errs.append("Check interval must be 5 to 1440 minutes.")
     st = ", ".join(p.strip() for p in (form.get("sched_times") or "09:00").replace(";", ",").split(",") if p.strip())
     if sm == "daily" and not all(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", p.strip()) for p in st.split(",")):
         errs.append("Schedule times must look like 09:00 (24-hour), separated by commas.")
@@ -327,7 +336,7 @@ def _form_to_customer(form, cid: int | None) -> tuple[dict, list[str]]:
     sd = ",".join(sorted({d for d in form.getlist("sched_days") if d in list("0123456")}))
     if sm == "daily" and not sd:
         errs.append("Pick at least one schedule day.")
-    c["sched"] = {"mode": sm, "times": st or "09:00", "days": sd or "0,1,2,3,4,5,6", "last": ""}
+    c["sched"] = {"mode": sm, "times": st or "09:00", "days": sd or "0,1,2,3,4,5,6", "interval": str(iv), "last": ""}
     pol, perrs = _validate_policy(_lines(form.get("countries", "")), _lines(form.get("locations", "")))
     c["countries"], c["locations"] = pol["countries"], pol["locations"]
     errs += perrs
@@ -379,8 +388,10 @@ async def customer_save(request: Request, user: dict = Depends(admin_user)):
     old = db.get_customer(cid) if cid else None
     s = db.get_settings()
     cust["sched"]["last"] = (old or {}).get("sched", {}).get("last", "")
-    changed = (not old or any(old["sched"][k] != cust["sched"][k] for k in ("mode", "times", "days")))
-    if cust["sched"]["mode"] == "daily" and changed:   # do not fire for a slot that passed before this save
+    changed = (not old or any(old["sched"].get(k) != cust["sched"][k] for k in ("mode", "times", "days", "interval")))
+    if cust["sched"]["mode"] == "watch" and changed:
+        cust["sched"]["last"] = ""   # first check right away
+    elif cust["sched"]["mode"] == "daily" and changed:   # do not fire for a slot that passed before this save
         slot = engine.latest_slot(engine.cust_sched_view(s, cust))
         cust["sched"]["last"] = f"{slot:%Y-%m-%d %H:%M}" if slot else ""
     new_id = db.save_customer(cust)

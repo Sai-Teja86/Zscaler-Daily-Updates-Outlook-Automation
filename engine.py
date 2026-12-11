@@ -538,12 +538,34 @@ def cust_sched_view(settings: dict, cust: dict) -> dict:
             "schedule_days": s.get("days", ""), "last_daily_run": s.get("last", "")}
 
 
+def watch_minutes(cust: dict) -> int:
+    try:
+        return max(5, min(1440, int(cust["sched"].get("interval") or 10)))
+    except ValueError:
+        return 10
+
+
+def watch_due(cust: dict, now: datetime | None = None) -> bool:
+    return watch_next(cust) <= (now or datetime.now(timezone.utc))
+
+
+def watch_next(cust: dict) -> datetime:
+    """Next check of a 24x7 customer: interval after the last check, right away if never checked."""
+    try:
+        last = datetime.fromisoformat(cust["sched"].get("last") or "")
+    except ValueError:
+        return datetime.now(timezone.utc)
+    return last + timedelta(minutes=watch_minutes(cust))
+
+
 def next_any(settings: dict) -> datetime | None:
     """Earliest next automatic run over every customer's own schedule."""
     cands = []
     for c in db.list_customers():
         if c["enabled"] and c["sched"]["mode"] == "daily":
             cands.append(next_daily(cust_sched_view(settings, c)))
+        elif c["enabled"] and c["sched"]["mode"] == "watch":
+            cands.append(watch_next(c))
     return min(cands) if cands else None
 
 
@@ -648,6 +670,14 @@ def _scheduler_loop() -> None:
             if due_own:
                 log.info("customer schedule due: %s", due_own)
                 run_all("daily", only_ids=due_own)
+            due_watch = []
+            for c in custs:   # 24x7: check the portal every N minutes, mail only when something new applies
+                if c["sched"]["mode"] == "watch" and watch_due(c):
+                    db.set_customer_last_run(c["id"], datetime.now(timezone.utc).isoformat())  # first: no double fire
+                    due_watch.append(c["id"])
+            if due_watch:
+                log.info("watcher check: %s", due_watch)
+                run_all("schedule", only_ids=due_watch)
         except Exception:  # noqa: BLE001
             log.exception("scheduler error")
         try:

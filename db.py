@@ -172,7 +172,7 @@ def secret_key() -> str:
 
 
 # ---------------------------------------------------------------- customers
-DEFAULT_SCHED = {"mode": "daily", "times": "09:00", "days": "0,1,2,3,4,5,6", "last": ""}
+DEFAULT_SCHED = {"mode": "daily", "times": "09:00", "days": "0,1,2,3,4,5,6", "interval": "10", "last": ""}
 
 
 def _row_to_customer(r: sqlite3.Row) -> dict:

@@ -57,7 +57,7 @@
   if (sm.length) {
     var ss = function () {
       var v = document.querySelector('input[name=sched_mode]:checked').value;
-      document.querySelectorAll('[data-sched]').forEach(function (e) { e.hidden = v !== 'daily'; });
+      document.querySelectorAll('[data-sched]').forEach(function (e) { e.hidden = e.getAttribute('data-sched') !== v; });
     };
     sm.forEach(function (r) { r.addEventListener('change', ss); }); ss();
   }
