@@ -137,8 +137,13 @@ def flash(request: Request, msg: str, kind: str = "ok") -> None:
     request.session.setdefault("flash", []).append([kind, msg])
 
 
+def _asset_version() -> str:
+    """Changes whenever a static file changes, so browsers never run a stale app.js/app.css."""
+    return str(int(max((f.stat().st_mtime for f in (BASE / "static").glob("*") if f.is_file()), default=0)))
+
+
 def render(request: Request, name: str, user: dict | None = None, status: int = 200, **ctx):
-    ctx.update(user=user, csrf=csrf_token(request), flashes=request.session.pop("flash", []),
+    ctx.update(user=user, csrf=csrf_token(request), asset_v=_asset_version(), flashes=request.session.pop("flash", []),
                settings=db.get_settings(), module_labels=MODULE_LABELS, running=engine.run_status["running"])
     ctx["secret_alert"] = engine.secret_banner(ctx["settings"])
     bad = db.last_send_failure() if user else None

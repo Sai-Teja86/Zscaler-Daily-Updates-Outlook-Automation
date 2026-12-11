@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}Zscaler Digest{% endblock %}</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('zs-theme')||'dark'}catch(e){}</script>
-<link rel="stylesheet" href="/static/app.css"></head>
+<link rel="stylesheet" href="/static/app.css?v={{ asset_v }}"></head>
 <body>
 {% if user %}
 <header class="top">
@@ -34,5 +34,5 @@
   {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
   {% block body %}{% endblock %}
 </main>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ asset_v }}"></script>
 </body></html>
