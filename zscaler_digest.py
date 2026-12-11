@@ -432,12 +432,18 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<span style="font-size:10px;">{label}</span></label></td>')
             else:
                 tiles.append(
-                    f'<td align="center" bgcolor="{tile_colour}" style="padding:7px 2px;border:2px solid #ffffff;">'
-                    f'<a href="#sec{key.replace("_", "")}{pid}" style="color:#ffffff;text-decoration:none;{font}">'
-                    f'<span style="font-size:11px;font-weight:bold;">{name}</span><br>'
-                    f'<span style="font-size:10px;">{label}</span></a></td>')
+                    f'<td width="33%" valign="top" style="padding:4px;">'
+                    f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#F7F8FC"><tr>'
+                    f'<td width="4" bgcolor="{colour}" style="font-size:1px;line-height:1px;">&nbsp;</td>'
+                    f'<td style="padding:10px 12px;border:1px solid #E1E5EE;border-left:none;{font}">'
+                    f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">'
+                    f'<span style="font-size:12px;color:#5B6478;">{name}</span><br>'
+                    f'<span style="font-size:16px;font-weight:bold;color:{tile_colour if tile_colour != "#9E9E9E" else "#8A94A6"};">{label}</span></a>'
+                    f'</td></tr></table></td>')
         # mail: one compact row; browser view: a vertical menu on the left
-        per_row = 1 if web else (len(tiles) or 1)
+        per_row = 1 if web else 3
+        if not web:   # pad the last row so the three columns stay equal
+            tiles += ['<td width="33%">&nbsp;</td>'] * (-len(tiles) % 3)
         tile_rows = "".join("<tr>" + "".join(tiles[i:i + per_row]) + "</tr>" for i in range(0, len(tiles), per_row))
 
 
@@ -596,8 +602,8 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
             out = []
             for n, nm in enumerate(clouds):
                 on = n == current
-                out.append(f'<td bgcolor="{"#0B3D91" if on else "#ffffff"}" style="padding:4px 10px;border:2px solid '
-                           f'{"#FFB300" if on else "#90A4AE"};{font}font-size:12px;font-weight:bold;">'
+                out.append(f'<td bgcolor="{"#1B2A6E" if on else "#ffffff"}" style="padding:7px 16px;border:1px solid '
+                           f'{"#1B2A6E" if on else "#D5DAE3"};{font}font-size:13px;font-weight:bold;">'
                            f'<a href="#cl{n}" style="color:{"#ffffff" if on else "#37474F"};text-decoration:none;">'
                            f'{html.escape(nm)}</a></td><td width="6">&nbsp;</td>')
             return f'<table cellpadding="0" cellspacing="0"><tr>{"".join(out)}</tr></table>'
@@ -616,24 +622,39 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                               f'<a href="#top" style="background:#ffffff;color:#37474F;font-size:11px;font-weight:bold;{font}text-decoration:none;'
                               f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a></td></tr></table>'
                               f'<div style="height:6px;"></div>{tile_table(tr)}{sc}')
-            body_mail = (f'<div style="{font}font-size:11px;color:#607D8B;margin-bottom:4px;">&#9729; Choose a cloud</div>'
-                         f'{pills(0)}' + "".join(blocks))
+            body_mail = (f'<div style="{font}font-size:12px;color:#5B6478;margin:6px 0 6px;">Choose a cloud</div>'
+                         f'{pills(0)}<div style="height:8px;"></div>' + "".join(blocks))
         else:
             body_mail = tile_table(tile_rows) + sec_joined
         note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
                 f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if attached else ""
-        mail_mid = f'<tr><td style="padding:4px 14px 10px;">{note}{body_mail}</td></tr>'
+        mail_mid = f'<tr><td style="padding:4px 20px 12px;">{note}{body_mail}</td></tr>'
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  "Click a cloud to jump to it, then pick a module.")
+                  "Select a cloud, then a module, to jump to it.")
     greeting_html = html.escape(cfg.get("mail_greeting") or "Dear {customer} team,").replace("{customer}", html.escape(cust.name))
     intro_html = (html.escape(cfg.get("mail_intro") or "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}")
                   .replace("{clouds}", f"<b>{html.escape(tlabel)}</b>").replace("{summary}", f"<b>{summary}</b>")
                   .replace("{hint}", click_hint).replace("{customer}", html.escape(cust.name)))
     regards = html.escape(cfg.get("mail_regards") or "Regards,")
+    # mail: the summary callout already shows the count and the click hint, so they are left out of the intro text
+    intro_mail = re.sub(r"\s*\.\s*\.", ".", re.sub(r"\s{2,}", " ", intro_html.replace(f"<b>{summary}</b>", "").replace(click_hint, ""))).strip()
+    n_txt = f"new update{'s' if total != 1 else ''} since the last digest"
+    logo_mail = (f'<td align="right" valign="middle" width="170"><table cellpadding="0" cellspacing="0" align="right"><tr>'
+                 f'<td bgcolor="#ffffff" style="padding:8px 14px;"><img src="{html.escape(logo_src, quote=True)}" alt="" {logo_wh} '
+                 f'style="border:0;display:block;"></td></tr></table></td>') if logo_src else ""
+    hdr_mail = (f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="{font}color:#ffffff;">'
+                f'<div style="font-size:26px;font-weight:bold;">{html.escape(cfg.get("mail_title") or "Zscaler Daily Update")}</div>'
+                f'<div style="font-size:13px;margin-top:6px;color:#DDE3F5;">{html.escape(cust.name)} &middot; {date_str}</div>'
+                f'<div style="font-size:13px;margin-top:2px;color:#DDE3F5;">{html.escape(tlabel)}</div></td>{logo_mail}</tr></table>')
+    callout = (f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFF1E6"><tr>'
+               f'<td width="4" bgcolor="#F26B21" style="font-size:1px;line-height:1px;">&nbsp;</td>'
+               f'<td width="64" align="center" style="padding:10px 6px;border:1px solid #F8D5BC;border-right:none;border-left:none;{font}font-size:30px;font-weight:bold;color:#F26B21;">{total}</td>'
+               f'<td style="padding:10px 12px;border:1px solid #F8D5BC;border-left:none;{font}font-size:13px;color:#222;">{n_txt}<br>'
+               f'<span style="font-size:12px;color:#5B6478;">{click_hint}</span></td></tr></table>')
     if web:
         return f"""<html><head><meta charset="utf-8"><style>html{{scroll-behavior:smooth}}{web_css}</style></head>
 <body style="margin:0;padding:0;background:#ffffff;">
@@ -658,12 +679,12 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 <a name="top" id="top"></a>
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f6f8"><tr><td align="center" style="padding:16px 8px;">
 <table width="760" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:760px;border:1px solid #e0e0e0;">
-<tr><td bgcolor="{hdr_bg}" style="{hdr_border}padding:18px 20px;{font}color:{hdr_fg};">
-  {hdr}
+<tr><td bgcolor="#1B2A6E" style="border-bottom:4px solid #F26B21;padding:22px 24px;{font}color:#ffffff;">
+  {hdr_mail}
 </td></tr>
-<tr><td style="padding:16px 20px 4px;{font}font-size:13px;color:#333;">
-  <p style="margin:0 0 8px;">{greeting_html}</p>
-  <p style="margin:0 0 10px;">{intro_html}</p>
+<tr><td style="padding:18px 24px 6px;{font}font-size:14px;color:#222;">
+  <p style="margin:0 0 10px;">{greeting_html} {intro_mail}</p>
+  {callout}
 </td></tr>
 {mail_mid}
 <tr><td bgcolor="#fafafa" style="padding:14px 20px;{font}font-size:11px;color:#777;border-top:1px solid #e0e0e0;">
