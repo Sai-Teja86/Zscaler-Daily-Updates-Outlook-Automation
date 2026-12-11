@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Schedule &amp; Run{% endblock %}
 {% block body %}{% from "_macros.html" import tip %}
-<h1>Schedule &amp; Run {{ tip("Run the digest by hand, or let it run by itself: continuously (watcher) or at fixed times such as every day at 09:00.") }}</h1>
+<h1>Schedule &amp; Run {{ tip("Run the digest by hand, or let each customer run by itself at daily times such as 09:00. Set the times on the customer.") }}</h1>
 <p class="sub">A customer is mailed only when something new appears for them.</p>
 
 {% if settings.send_mode == 'send' %}
@@ -10,41 +10,6 @@
 {% endif %}
 
 <div class="grid g2">
-  <div class="card">
-    <h2>Automatic runs {{ tip("Interval: re-checks trust.zscaler.com every few minutes, for as long as this PC and the app are running. Daily: runs once at each chosen time on the chosen days. Either way a customer gets a mail only when something new applies to them. Turn it off to stop.") }}</h2>
-    <p>Status:
-      {% if settings.schedule_enabled == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill off">Off</span>{% endif %}
-      {% if running %}<span class="pill running">Checking now</span>{% endif %}</p>
-    {% if settings.schedule_kind == 'daily' %}
-    <p class="muted small" style="margin:0 0 4px">Last scheduled run: {% if last_daily %}{{ last_daily }} ({{ tzname }}){% else %}never{% endif %}</p>
-    <p class="muted small">Next run: {% if next_run %}{{ next_run|local("%a %d %b %Y %H:%M") }}{% else %}Off{% endif %}</p>
-    {% else %}
-    <p class="muted small" style="margin:0 0 4px">Last check: {% if last_check %}{{ last_check|local("%d %b %Y %H:%M:%S") }}{% else %}never{% endif %}
-      {{ tip("The last time the watcher fetched the source and compared it with what each customer already received.") }}</p>
-    <p class="muted small">Next check: {% if next_run %}{{ next_run|local("%d %b %Y %H:%M:%S") }}{% else %}Off{% endif %}</p>
-    {% endif %}
-    {% if user.role == 'admin' %}
-    <form method="post" action="/schedule/save">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <div class="row switch"><label class="checks"><label><input type="checkbox" name="schedule_enabled" {{ 'checked' if settings.schedule_enabled == '1' }}> Run automatically</label></label>
-        {{ tip("Runs while this PC is on and the app is running. Switch off to stop all automatic mails.") }}</div>
-      <div class="row"><label class="l">Mode {{ tip("Interval: keep checking all day. Daily: run only at the times you set.") }}</label>
-        <label style="margin-right:14px"><input type="radio" name="schedule_kind" value="interval" {{ 'checked' if settings.schedule_kind != 'daily' }}> Every few minutes</label>
-        <label><input type="radio" name="schedule_kind" value="daily" {{ 'checked' if settings.schedule_kind == 'daily' }}> Daily at fixed times</label></div>
-      <div class="row" data-kind="interval"><label class="l">Check every (minutes) {{ tip("How often the source is checked. From 5 to 1440. Zscaler pages are cached for about 5 minutes, so a lower value gives no benefit.") }}</label>
-        <input type="number" name="interval" min="5" max="1440" value="{{ interval }}" style="max-width:140px"></div>
-      <div class="row" data-kind="daily"><label class="l">Time(s) {{ tip("24-hour time in the display timezone from Settings (" ~ tzname ~ "). Several times: separate with commas, e.g. 09:00, 15:30.") }}</label>
-        <input type="text" name="times" value="{{ times }}" placeholder="09:00" style="max-width:220px"> <span class="muted small">{{ tzname }}</span></div>
-      <div class="row" data-kind="daily"><label class="l">Days {{ tip("Days the daily run happens. Untick weekends to skip them.") }}</label>
-        {% for n, lbl in [('0','Mon'),('1','Tue'),('2','Wed'),('3','Thu'),('4','Fri'),('5','Sat'),('6','Sun')] %}
-        <label style="margin-right:10px"><input type="checkbox" name="days" value="{{ n }}" {{ 'checked' if n|int in days }}> {{ lbl }}</label>{% endfor %}</div>
-      <button class="btn">Save</button>
-      <div class="hint" data-kind="interval" style="margin-top:8px">Turning it on checks right away, then keeps to the interval.</div>
-      <div class="hint" data-kind="daily" style="margin-top:8px">If the app was off at the set time, the run happens when it starts, the same day. Earlier days are not replayed.</div>
-    </form>
-    {% else %}<p class="muted">Only an admin can change the watcher.</p>{% endif %}
-  </div>
-
   <div class="card">
     <h2>Run now {{ tip("Builds every enabled customer's digest right now and mails only those who have something new. Same logic as the watcher, started by hand.") }}</h2>
     {% if user.role == 'admin' %}
@@ -58,12 +23,12 @@
   </div>
 </div>
 
-<div class="card"><h2>Customer schedules {{ tip("Each customer follows the global schedule above, has its own daily times, or is manual only. Change it on the customer's page.") }}</h2>
+<div class="card"><h2>Customer schedules {{ tip("Each customer runs at its own daily times, or is manual only. Change it on the customer's page.") }}</h2>
   <table class="t"><tr><th>Customer</th><th>Schedule</th><th>Next run</th></tr>
   {% for r in cust_rows %}<tr><td><a href="/customers/{{ r.c.id }}">{{ r.c.name }}</a>{% if not r.c.enabled %} <span class="pill off">Paused</span>{% endif %}</td>
     <td>{% if r.c.sched.mode == 'daily' %}Daily {{ r.c.sched.times }}{% if r.c.sched.days != '0,1,2,3,4,5,6' %} ({% for d in r.c.sched.days.split(',') %}{{ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d|int] }}{{ ', ' if not loop.last }}{% endfor %}){% endif %}
-      {% elif r.c.sched.mode == 'manual' %}Manual only{% else %}Global{% endif %}</td>
-    <td class="nowrap">{% if r.next %}{{ r.next|local("%a %d %b %H:%M") }}{% elif r.c.sched.mode == 'global' %}as global{% else %}-{% endif %}</td></tr>
+      {% else %}Manual only{% endif %}</td>
+    <td class="nowrap">{% if r.next %}{{ r.next|local("%a %d %b %H:%M") }}{% else %}-{% endif %}</td></tr>
   {% else %}<tr><td colspan="3" class="muted">No customers.</td></tr>{% endfor %}</table>
 </div>
 

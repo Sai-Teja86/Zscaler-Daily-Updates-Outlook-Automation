@@ -54,6 +54,7 @@ async def lifespan(_app):
         except Exception:  # noqa: BLE001
             log.exception("logo reprocess failed")
             db.set_settings({"logo_dark": "0"})
+    engine.migrate_schedules()
     engine.start_scheduler()
     yield
 
@@ -237,50 +238,6 @@ def schedule_page(request: Request, user: dict = Depends(current_user)):
                              for c in db.list_customers()])
 
 
-@app.post("/schedule/save")
-def schedule_save(request: Request, schedule_enabled: str = Form(""), schedule_kind: str = Form("interval"),
-                  interval: str = Form("10"), times: str = Form("09:00"), days: list[str] = Form([]), csrf: str = Form(""),
-                  user: dict = Depends(admin_user)):
-    check_csrf(request, csrf)
-    old = db.get_settings()
-    on = "1" if schedule_enabled == "on" else "0"
-    kind = "daily" if schedule_kind == "daily" else "interval"
-    vals = {"schedule_enabled": on, "schedule_kind": kind}
-    if kind == "daily":
-        parts = [p.strip() for p in times.replace(";", ",").split(",") if p.strip()]
-        if not parts or not all(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", p) for p in parts):
-            flash(request, "Times must look like 09:00 (24-hour), separated by commas.", "err")
-            return RedirectResponse("/schedule", status_code=303)
-        dset = sorted({d for d in days if d in "0123456" and d})
-        if not dset:
-            flash(request, "Pick at least one day.", "err")
-            return RedirectResponse("/schedule", status_code=303)
-        vals["schedule_times"] = ", ".join(f"{int(p.split(':')[0]):02d}:{p.split(':')[1]}" for p in sorted(set(parts), key=lambda x: (int(x.split(':')[0]), x)))
-        vals["schedule_days"] = ",".join(dset)
-        changed = (on != old.get("schedule_enabled") or old.get("schedule_kind") != "daily"
-                   or vals["schedule_times"] != old.get("schedule_times") or vals["schedule_days"] != old.get("schedule_days"))
-        if on == "1" and changed:   # do not fire for a slot that already passed before this save
-            slot = engine.latest_slot({**old, **vals})
-            vals["last_daily_run"] = f"{slot:%Y-%m-%d %H:%M}" if slot else ""
-        msg = (f"Daily schedule is on: {vals['schedule_times']} ({old.get('display_timezone', 'UTC')}), "
-               f"next run {engine.next_daily({**old, **vals}):%a %d %b %H:%M}." if on == "1" else "Schedule is off.")
-    else:
-        try:
-            n = int(interval)
-            if not 5 <= n <= 1440:
-                raise ValueError
-        except ValueError:
-            flash(request, "Check interval must be 5 to 1440 minutes.", "err")
-            return RedirectResponse("/schedule", status_code=303)
-        vals["schedule_interval_min"] = str(n)
-        if on == "1" and (old.get("schedule_enabled") != "1" or old.get("schedule_kind") == "daily"):
-            vals["last_check_at"] = ""   # first check right away
-        msg = f"Watcher is on: checking every {n} min." if on == "1" else "Watcher is off."
-    db.set_settings(vals)
-    flash(request, msg)
-    return RedirectResponse("/schedule", status_code=303)
-
-
 @app.post("/run")
 def run_now(request: Request, csrf: str = Form(""), user: dict = Depends(admin_user)):
     check_csrf(request, csrf)
@@ -361,8 +318,8 @@ def _form_to_customer(form, cid: int | None) -> tuple[dict, list[str]]:
     for cl in c["clouds"]:
         if cl not in info:
             errs.append(f"Unknown cloud: {cl}")
-    sm = form.get("sched_mode", "global")
-    sm = sm if sm in ("global", "daily", "manual") else "global"
+    sm = form.get("sched_mode", "daily")
+    sm = sm if sm in ("daily", "manual") else "daily"
     st = ", ".join(p.strip() for p in (form.get("sched_times") or "09:00").replace(";", ",").split(",") if p.strip())
     if sm == "daily" and not all(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", p.strip()) for p in st.split(",")):
         errs.append("Schedule times must look like 09:00 (24-hour), separated by commas.")

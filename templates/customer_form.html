@@ -45,10 +45,9 @@
   </fieldset>
 
   <fieldset {{ 'disabled' if not admin }}>
-    <legend>Schedule {{ tip("When this customer's digest runs by itself. Follow the global schedule, run at its own daily times, or never run automatically (manual runs only).") }}</legend>
+    <legend>Schedule {{ tip("When this customer's digest runs by itself: at daily times you choose, or never (manual runs only).") }}</legend>
     <div class="row">
-      <label style="margin-right:14px"><input type="radio" name="sched_mode" value="global" {{ 'checked' if cust.sched.mode == 'global' }}> Follow the global schedule</label>
-      <label style="margin-right:14px"><input type="radio" name="sched_mode" value="daily" {{ 'checked' if cust.sched.mode == 'daily' }}> Own daily schedule</label>
+      <label style="margin-right:14px"><input type="radio" name="sched_mode" value="daily" {{ 'checked' if cust.sched.mode == 'daily' }}> Daily at set times</label>
       <label><input type="radio" name="sched_mode" value="manual" {{ 'checked' if cust.sched.mode == 'manual' }}> Manual only</label>
     </div>
     <div class="row" data-sched="daily"><label class="l">Time(s) {{ tip("24-hour time in the display timezone from Settings. Several times: separate with commas, e.g. 09:00, 15:30.") }}</label>

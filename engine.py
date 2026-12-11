@@ -6,6 +6,7 @@ import base64
 import dataclasses
 import html
 import io
+import json
 import logging
 import re
 import threading
@@ -538,8 +539,8 @@ def cust_sched_view(settings: dict, cust: dict) -> dict:
 
 
 def next_any(settings: dict) -> datetime | None:
-    """Earliest next automatic run over the global schedule and every customer's own schedule."""
-    cands = [x for x in (next_run(settings),) if x]
+    """Earliest next automatic run over every customer's own schedule."""
+    cands = []
     for c in db.list_customers():
         if c["enabled"] and c["sched"]["mode"] == "daily":
             cands.append(next_daily(cust_sched_view(settings, c)))
@@ -636,7 +637,7 @@ def _scheduler_loop() -> None:
         try:
             s = db.get_settings()
             custs = [c for c in db.list_customers() if c["enabled"]]
-            # customers with their own daily schedule run at their own times; the rest follow the global schedule
+            # every customer runs at its own daily times; "manual" customers never run by themselves
             due_own = []
             for c in custs:
                 if c["sched"]["mode"] == "daily":
@@ -647,19 +648,6 @@ def _scheduler_loop() -> None:
             if due_own:
                 log.info("customer schedule due: %s", due_own)
                 run_all("daily", only_ids=due_own)
-            follow = [c["id"] for c in custs if c["sched"]["mode"] == "global"]
-            if follow and s.get("schedule_enabled") == "1" and s.get("schedule_kind") == "daily":
-                key = daily_due(s)
-                if key:
-                    db.set_settings({"last_daily_run": key})  # first: no double fire
-                    log.info("daily run %s", key)
-                    run_all("daily", only_ids=follow)
-            elif follow and s.get("schedule_enabled") == "1" and s.get("schedule_kind") != "daily":
-                due = next_run(s)
-                if due and due <= datetime.now(timezone.utc):
-                    db.set_settings({"last_check_at": datetime.now(timezone.utc).isoformat()})  # first: no double fire
-                    log.info("watcher check")
-                    run_all("schedule", only_ids=follow)
         except Exception:  # noqa: BLE001
             log.exception("scheduler error")
         try:
@@ -677,3 +665,26 @@ def start_scheduler() -> None:
     if not _sched_started:
         _sched_started = True
         threading.Thread(target=_scheduler_loop, name="scheduler", daemon=True).start()
+
+
+def migrate_schedules() -> None:
+    """One time: customers still on the removed 'global' schedule take over what the global schedule did."""
+    s = db.get_settings()
+    now = datetime.now(timezone.utc)
+    with db.conn() as cx:
+        raw = {r["id"]: json.loads(r["sched"] or "{}") for r in cx.execute("SELECT id, sched FROM customers")}
+    for c in db.list_customers():
+        if raw.get(c["id"], {}).get("mode") in ("daily", "manual"):
+            continue
+        on = s.get("schedule_enabled") == "1"
+        if on and s.get("schedule_kind") == "daily":
+            new = {"mode": "daily", "times": s.get("schedule_times", "09:00"), "days": s.get("schedule_days", "0,1,2,3,4,5,6")}
+        elif on:   # the old every-few-minutes watcher becomes a daily 09:00 run
+            new = {"mode": "daily", "times": "09:00", "days": "0,1,2,3,4,5,6"}
+        else:
+            new = {"mode": "manual", "times": "09:00", "days": "0,1,2,3,4,5,6"}
+        slot = latest_slot({**s, "schedule_times": new["times"], "schedule_days": new["days"]}, now)
+        new["last"] = f"{slot:%Y-%m-%d %H:%M}" if slot else ""   # no catch-up run right after the change
+        c["sched"] = new
+        db.save_customer(c)
+        log.info("schedule of %s migrated to %s", c["name"], new["mode"])
