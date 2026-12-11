@@ -404,7 +404,6 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
     active_html = ""   # in-progress posts are listed inside their own module section
     multi = len(cl_all) > 1
     mod_ix = {k: n for n, k in enumerate(enabled)}
-    summary_only = bool(attached) and not web   # the mail carries the summary; the sections are in the attached page
     printed: dict[str, str] = {}
 
     def view(updates, active, cloud, cl_order, pid, margin_top):
@@ -437,10 +436,10 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
                     f'<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#F7F8FC" style="border-radius:8px;overflow:hidden;"><tr>'
                     f'<td width="4" bgcolor="{colour}" style="font-size:1px;line-height:1px;">&nbsp;</td>'
                     f'<td style="padding:10px 12px;border:1px solid #E1E5EE;border-left:none;{font}">'
-                    + ("" if summary_only else f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">') +
+                    + f'<a href="#sec{key.replace("_", "")}{pid}" style="text-decoration:none;{font}">' +
                     f'<span style="font-size:12px;color:#5B6478;">{name}</span><br>'
                     f'<span style="font-size:16px;font-weight:bold;color:{tile_colour if tile_colour != "#9E9E9E" else "#8A94A6"};">{label}</span>'
-                    + ("" if summary_only else "</a>") +
+                    + "</a>" +
                     f'</td></tr></table></td>')
         # mail: one compact row; browser view: a vertical menu on the left
         per_row = 1 if web else 3
@@ -612,32 +611,36 @@ def render_digest(cust: Customer, now: datetime, tz: ZoneInfo, updates: dict[str
 
         if multi:
             printed.clear()   # the single-cloud pass above already marked posts as printed
-            blocks = []
+            summ, det = [], []
             for i, nm in enumerate(clouds):
                 u, act, cl = only(cl_all[i])
                 tr, sc = view(u, act, cl, [cl_all[i]], str(i), 0)
-                blocks.append(f'<a name="cl{i}" id="cl{i}"></a>'
-                              f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{26 if i else 6}px 0 0;"><tr>'
-                              f'<td bgcolor="#37474F" style="padding:7px 12px;border-radius:8px 0 0 8px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
-                              f'&#9729; {html.escape(nm)}</td>'
-                              + ('' if summary_only else
-                                 f'<td bgcolor="#37474F" align="right" style="padding:7px 12px;{font}">'
-                                 f'<a href="#top" style="background:#ffffff;color:#37474F;font-size:11px;font-weight:bold;{font}text-decoration:none;'
-                                 f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a></td>')
-                              + f'</tr></table><div style="height:6px;"></div>{tile_table(tr)}{"" if summary_only else sc}')
+                # summary: every cloud's module cards stay visible at the top; a card jumps to its details below
+                summ.append(f'<a name="cl{i}" id="cl{i}"></a>'
+                            f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{20 if i else 6}px 0 0;"><tr>'
+                            f'<td bgcolor="#37474F" style="padding:7px 12px;border-radius:8px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
+                            f'&#9729; {html.escape(nm)}</td></tr></table><div style="height:6px;"></div>{tile_table(tr)}')
+                # details: one block per cloud; its module "Go to top" returns to that cloud's cards, the cloud bar to the very top
+                det.append(f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:{30 if i else 24}px 0 0;"><tr>'
+                           f'<td bgcolor="#37474F" style="padding:7px 12px;border-radius:8px 0 0 8px;{font}color:#ffffff;font-size:14px;font-weight:bold;">'
+                           f'&#9729; {html.escape(nm)} &ndash; details</td>'
+                           f'<td bgcolor="#37474F" align="right" style="padding:7px 12px;border-radius:0 8px 8px 0;{font}">'
+                           f'<a href="#top" style="background:#ffffff;color:#37474F;font-size:11px;font-weight:bold;{font}text-decoration:none;'
+                           f'padding:3px 8px;border:1px solid #ffffff;">&#9650; Go to top</a></td></tr></table>{sc}')
+            blocks = summ + det
             body_mail = (f'<div style="{font}font-size:12px;color:#5B6478;margin:6px 0 6px;">Choose a cloud</div>'
                          f'{pills(0)}<div style="height:8px;"></div>' + "".join(blocks))
         else:
-            body_mail = tile_table(tile_rows) + ("" if summary_only else sec_joined)
+            body_mail = tile_table(tile_rows) + sec_joined
         note = (f'<p style="{font}font-size:12px;background:#FFF8E1;border:1px solid #FFB300;padding:8px 12px;margin:0 0 10px;">'
-                f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if attached and not summary_only else ""
+                f'&#128206; For the tabbed view, open the attached file <b>{html.escape(attached)}</b> in your browser.</p>') if False else ""
         mail_mid = f'<tr><td style="padding:4px 20px 12px;">{note}{body_mail}</td></tr>'
 
     summary = (f"{total} new update{'s' if total != 1 else ''} since the last digest"
                if total else "No new updates since the last digest")
     sig = html.escape(cfg.get("team_signature", ""))
     click_hint = ("Click a module tab to read its updates here." if web else
-                  f"Open the attached file <b>{html.escape(attached)}</b> in your browser for the full details." if attached else
+                  f"Click a card to jump to its details below. The tabbed version is attached as <b>{html.escape(attached)}</b>." if attached else
                   "Select a cloud, then a module, to jump to it.")
     greeting_html = html.escape(cfg.get("mail_greeting") or "Dear {customer} team,").replace("{customer}", html.escape(cust.name))
     intro_html = (html.escape(cfg.get("mail_intro") or "Here is your daily summary from the Zscaler Trust portal for {clouds}. {summary}. {hint}")
