@@ -530,6 +530,22 @@ def next_daily(settings: dict, now: datetime | None = None) -> datetime:
     return now_l
 
 
+def cust_sched_view(settings: dict, cust: dict) -> dict:
+    """Settings-shaped view of a customer's own daily schedule, so the daily helpers can be reused."""
+    s = cust.get("sched") or {}
+    return {"display_timezone": settings.get("display_timezone", "UTC"), "schedule_times": s.get("times", "09:00"),
+            "schedule_days": s.get("days", ""), "last_daily_run": s.get("last", "")}
+
+
+def next_any(settings: dict) -> datetime | None:
+    """Earliest next automatic run over the global schedule and every customer's own schedule."""
+    cands = [x for x in (next_run(settings),) if x]
+    for c in db.list_customers():
+        if c["enabled"] and c["sched"]["mode"] == "daily":
+            cands.append(next_daily(cust_sched_view(settings, c)))
+    return min(cands) if cands else None
+
+
 def next_run(settings: dict) -> datetime | None:
     """Next scheduled run, or None when the schedule is off."""
     if settings.get("schedule_enabled") != "1":
@@ -619,18 +635,31 @@ def _scheduler_loop() -> None:
     while True:
         try:
             s = db.get_settings()
-            if s.get("schedule_enabled") == "1" and s.get("schedule_kind") == "daily":
+            custs = [c for c in db.list_customers() if c["enabled"]]
+            # customers with their own daily schedule run at their own times; the rest follow the global schedule
+            due_own = []
+            for c in custs:
+                if c["sched"]["mode"] == "daily":
+                    key = daily_due(cust_sched_view(s, c))
+                    if key:
+                        db.set_customer_last_run(c["id"], key)  # first: no double fire
+                        due_own.append(c["id"])
+            if due_own:
+                log.info("customer schedule due: %s", due_own)
+                run_all("daily", only_ids=due_own)
+            follow = [c["id"] for c in custs if c["sched"]["mode"] == "global"]
+            if follow and s.get("schedule_enabled") == "1" and s.get("schedule_kind") == "daily":
                 key = daily_due(s)
                 if key:
                     db.set_settings({"last_daily_run": key})  # first: no double fire
                     log.info("daily run %s", key)
-                    run_all("daily")
-            elif s.get("schedule_enabled") == "1":
+                    run_all("daily", only_ids=follow)
+            elif follow and s.get("schedule_enabled") == "1" and s.get("schedule_kind") != "daily":
                 due = next_run(s)
                 if due and due <= datetime.now(timezone.utc):
                     db.set_settings({"last_check_at": datetime.now(timezone.utc).isoformat()})  # first: no double fire
                     log.info("watcher check")
-                    run_all("schedule")
+                    run_all("schedule", only_ids=follow)
         except Exception:  # noqa: BLE001
             log.exception("scheduler error")
         try:

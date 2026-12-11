@@ -44,6 +44,21 @@
     <div class="hint">Cloud Status: core services go to everyone; data center status follows the policy. Advisories and notifications go to all customers on a matching cloud.</div>
   </fieldset>
 
+  <fieldset {{ 'disabled' if not admin }}>
+    <legend>Schedule {{ tip("When this customer's digest runs by itself. Follow the global schedule, run at its own daily times, or never run automatically (manual runs only).") }}</legend>
+    <div class="row">
+      <label style="margin-right:14px"><input type="radio" name="sched_mode" value="global" {{ 'checked' if cust.sched.mode == 'global' }}> Follow the global schedule</label>
+      <label style="margin-right:14px"><input type="radio" name="sched_mode" value="daily" {{ 'checked' if cust.sched.mode == 'daily' }}> Own daily schedule</label>
+      <label><input type="radio" name="sched_mode" value="manual" {{ 'checked' if cust.sched.mode == 'manual' }}> Manual only</label>
+    </div>
+    <div class="row" data-sched="daily"><label class="l">Time(s) {{ tip("24-hour time in the display timezone from Settings. Several times: separate with commas, e.g. 09:00, 15:30.") }}</label>
+      <input type="text" name="sched_times" value="{{ cust.sched.times }}" placeholder="09:00" style="max-width:220px"></div>
+    <div class="row" data-sched="daily"><label class="l">Days</label>
+      {% for n, lbl in [('0','Mon'),('1','Tue'),('2','Wed'),('3','Thu'),('4','Fri'),('5','Sat'),('6','Sun')] %}
+      <label style="margin-right:10px"><input type="checkbox" name="sched_days" value="{{ n }}" {{ 'checked' if n in cust.sched.days.split(',') }}> {{ lbl }}</label>{% endfor %}</div>
+    <div class="hint">Mails go out only if something new applies to the customer. If the app was off at the set time, the run happens when it starts, the same day.</div>
+  </fieldset>
+
   {% if admin %}<button class="btn">Save</button>{% endif %}
 </form>
 

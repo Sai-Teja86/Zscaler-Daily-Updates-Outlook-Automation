@@ -52,6 +52,16 @@
     be.addEventListener('change', sync); sync();
   }
 
+  // customer form: own-schedule fields only for "Own daily schedule"
+  var sm = document.querySelectorAll('input[name=sched_mode]');
+  if (sm.length) {
+    var ss = function () {
+      var v = document.querySelector('input[name=sched_mode]:checked').value;
+      document.querySelectorAll('[data-sched]').forEach(function (e) { e.hidden = v !== 'daily'; });
+    };
+    sm.forEach(function (r) { r.addEventListener('change', ss); }); ss();
+  }
+
   // schedule: show only the fields of the chosen mode
   var kinds = document.querySelectorAll('input[name=schedule_kind]');
   if (kinds.length) {

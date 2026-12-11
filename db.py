@@ -106,6 +106,9 @@ def init() -> None:
         cols = {r["name"] for r in c.execute("PRAGMA table_info(sent_log)")}
         if "html_web" not in cols:  # browser-view copy of each email (pinned tiles, in-page jumps)
             c.execute("ALTER TABLE sent_log ADD COLUMN html_web TEXT NOT NULL DEFAULT ''")
+        ccols = {r["name"] for r in c.execute("PRAGMA table_info(customers)")}
+        if "sched" not in ccols:  # per-customer schedule: {"mode": global|daily|manual, "times", "days", "last"}
+            c.execute("ALTER TABLE customers ADD COLUMN sched TEXT NOT NULL DEFAULT '{}'")
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)", (k, v))
 
@@ -169,6 +172,9 @@ def secret_key() -> str:
 
 
 # ---------------------------------------------------------------- customers
+DEFAULT_SCHED = {"mode": "global", "times": "09:00", "days": "0,1,2,3,4,5,6", "last": ""}
+
+
 def _row_to_customer(r: sqlite3.Row) -> dict:
     pol = json.loads(r["policy"] or "{}")
     mods = json.loads(r["modules"] or "{}")
@@ -178,6 +184,7 @@ def _row_to_customer(r: sqlite3.Row) -> dict:
         "regions": pol.get("regions", []), "countries": pol.get("countries", []),
         "locations": pol.get("locations", []), "include_regional": pol.get("include_regional", True),
         "modules": {m: bool(mods.get(m, True)) for m in MODULES},
+        "sched": {**DEFAULT_SCHED, **json.loads(r["sched"] or "{}")},
     }
 
 
@@ -196,15 +203,23 @@ def save_customer(cust: dict) -> int:
     pol = json.dumps({"regions": cust["regions"], "countries": cust["countries"],
                       "locations": cust["locations"], "include_regional": cust["include_regional"]})
     vals = (cust["name"], int(cust["enabled"]), json.dumps(cust["clouds"]), json.dumps(cust["emails"]),
-            json.dumps(cust["cc"]), pol, json.dumps(cust["modules"]), now_iso())
+            json.dumps(cust["cc"]), pol, json.dumps(cust["modules"]), json.dumps(cust.get("sched") or DEFAULT_SCHED), now_iso())
     with conn() as c:
         if cust.get("id"):
-            c.execute("UPDATE customers SET name=?,enabled=?,clouds=?,emails=?,cc=?,policy=?,modules=?,updated=? WHERE id=?",
+            c.execute("UPDATE customers SET name=?,enabled=?,clouds=?,emails=?,cc=?,policy=?,modules=?,sched=?,updated=? WHERE id=?",
                       vals + (cust["id"],))
             return cust["id"]
-        cur = c.execute("INSERT INTO customers(name,enabled,clouds,emails,cc,policy,modules,created,updated) "
-                        "VALUES(?,?,?,?,?,?,?,?,?)", vals[:-1] + (now_iso(), now_iso()))
+        cur = c.execute("INSERT INTO customers(name,enabled,clouds,emails,cc,policy,modules,sched,created,updated) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?)", vals[:-1] + (now_iso(), now_iso()))
         return cur.lastrowid
+
+
+def set_customer_last_run(cid: int, key: str) -> None:
+    with conn() as c:
+        r = c.execute("SELECT sched FROM customers WHERE id=?", (cid,)).fetchone()
+        if r:
+            s = {**DEFAULT_SCHED, **json.loads(r["sched"] or "{}"), "last": key}
+            c.execute("UPDATE customers SET sched=? WHERE id=?", (json.dumps(s), cid))
 
 
 def delete_customer(cid: int) -> None:
@@ -214,7 +229,8 @@ def delete_customer(cid: int) -> None:
 
 def blank_customer() -> dict:
     return {"id": None, "name": "", "enabled": True, "clouds": [], "emails": [], "cc": [], "regions": [],
-            "countries": [], "locations": [], "include_regional": True, "modules": {m: True for m in MODULES}}
+            "countries": [], "locations": [], "include_regional": True, "modules": {m: True for m in MODULES},
+            "sched": dict(DEFAULT_SCHED)}
 
 
 # ---------------------------------------------------------------- state

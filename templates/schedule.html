@@ -58,6 +58,15 @@
   </div>
 </div>
 
+<div class="card"><h2>Customer schedules {{ tip("Each customer follows the global schedule above, has its own daily times, or is manual only. Change it on the customer's page.") }}</h2>
+  <table class="t"><tr><th>Customer</th><th>Schedule</th><th>Next run</th></tr>
+  {% for r in cust_rows %}<tr><td><a href="/customers/{{ r.c.id }}">{{ r.c.name }}</a>{% if not r.c.enabled %} <span class="pill off">Paused</span>{% endif %}</td>
+    <td>{% if r.c.sched.mode == 'daily' %}Daily {{ r.c.sched.times }}{% if r.c.sched.days != '0,1,2,3,4,5,6' %} ({% for d in r.c.sched.days.split(',') %}{{ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d|int] }}{{ ', ' if not loop.last }}{% endfor %}){% endif %}
+      {% elif r.c.sched.mode == 'manual' %}Manual only{% else %}Global{% endif %}</td>
+    <td class="nowrap">{% if r.next %}{{ r.next|local("%a %d %b %H:%M") }}{% elif r.c.sched.mode == 'global' %}as global{% else %}-{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No customers.</td></tr>{% endfor %}</table>
+</div>
+
 <div class="card"><h2>Recent runs {{ tip("Manual runs and watcher checks that sent or failed. Watcher checks with nothing to send are not listed.") }}</h2>
   <table class="t"><tr><th>Started</th><th>By</th><th>Sent</th><th>Failed</th><th>Skipped</th><th></th></tr>
   {% for r in runs %}<tr><td class="nowrap">{{ r.started|local }}</td><td>{{ r.trigger }}</td><td>{{ r.sent }}</td><td>{{ r.failed }}</td><td>{{ r.skipped }}</td>

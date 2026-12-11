@@ -221,7 +221,7 @@ def _pw_error(p1: str, p2: str) -> str | None:
 def dashboard(request: Request, user: dict = Depends(current_user)):
     s = db.get_settings()
     custs = db.list_customers()
-    nxt = engine.next_run(s)
+    nxt = engine.next_any(s)
     return render(request, "dashboard.html", user, customers=custs, enabled=sum(c["enabled"] for c in custs),
                   runs=db.recent_runs(8), sent=db.recent_sent(12), next_run=nxt)
 
@@ -232,7 +232,9 @@ def schedule_page(request: Request, user: dict = Depends(current_user)):
     return render(request, "schedule.html", user, next_run=engine.next_run(s), interval=engine.interval_min(s),
                   last_check=s.get("last_check_at"), runs=db.recent_runs(15),
                   times=", ".join(f"{h:02d}:{m:02d}" for h, m in engine.daily_times(s)), days=engine.daily_days(s),
-                  tzname=s.get("display_timezone", "UTC"), last_daily=s.get("last_daily_run", ""))
+                  tzname=s.get("display_timezone", "UTC"), last_daily=s.get("last_daily_run", ""),
+                  cust_rows=[{"c": c, "next": engine.next_daily(engine.cust_sched_view(s, c)) if c["sched"]["mode"] == "daily" else None}
+                             for c in db.list_customers()])
 
 
 @app.post("/schedule/save")
@@ -359,6 +361,16 @@ def _form_to_customer(form, cid: int | None) -> tuple[dict, list[str]]:
     for cl in c["clouds"]:
         if cl not in info:
             errs.append(f"Unknown cloud: {cl}")
+    sm = form.get("sched_mode", "global")
+    sm = sm if sm in ("global", "daily", "manual") else "global"
+    st = ", ".join(p.strip() for p in (form.get("sched_times") or "09:00").replace(";", ",").split(",") if p.strip())
+    if sm == "daily" and not all(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", p.strip()) for p in st.split(",")):
+        errs.append("Schedule times must look like 09:00 (24-hour), separated by commas.")
+        st = "09:00"
+    sd = ",".join(sorted({d for d in form.getlist("sched_days") if d in list("0123456")}))
+    if sm == "daily" and not sd:
+        errs.append("Pick at least one schedule day.")
+    c["sched"] = {"mode": sm, "times": st or "09:00", "days": sd or "0,1,2,3,4,5,6", "last": ""}
     pol, perrs = _validate_policy(_lines(form.get("countries", "")), _lines(form.get("locations", "")))
     c["countries"], c["locations"] = pol["countries"], pol["locations"]
     errs += perrs
@@ -407,6 +419,13 @@ async def customer_save(request: Request, user: dict = Depends(admin_user)):
             errs.append("A customer with this name already exists.")
     if errs:
         return _form_ctx(request, user, cust, errs)
+    old = db.get_customer(cid) if cid else None
+    s = db.get_settings()
+    cust["sched"]["last"] = (old or {}).get("sched", {}).get("last", "")
+    changed = (not old or any(old["sched"][k] != cust["sched"][k] for k in ("mode", "times", "days")))
+    if cust["sched"]["mode"] == "daily" and changed:   # do not fire for a slot that passed before this save
+        slot = engine.latest_slot(engine.cust_sched_view(s, cust))
+        cust["sched"]["last"] = f"{slot:%Y-%m-%d %H:%M}" if slot else ""
     new_id = db.save_customer(cust)
     db.baseline_cloud_state(new_id)  # a policy/cloud change must not look like a Zscaler status change
     flash(request, f"Saved {cust['name']}.")
